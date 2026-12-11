@@ -722,7 +722,7 @@
 
           <div id="publicNoteLoggedInBox" class="hidden mb-3">
             <div class="flex gap-2">
-              <input id="publicNoteInput" type="text" maxlength="200" placeholder="예: 무료 주차장 넓고 정상 바람이 강해요! (200자 이내)" class="flex-1 px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 focus:bg-white focus:border-emerald-600 text-sm outline-none" />
+              <input id="publicNoteInput" type="text" maxlength="200" placeholder="예: 무료 주차장 넓어요! 유튜브 쇼츠·영상 링크도 바로 연결됩니다 (200자 이내)" class="flex-1 px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 focus:bg-white focus:border-emerald-600 text-sm outline-none" />
               <button id="publicNoteSubmitBtn" type="button" class="shrink-0 px-3.5 py-2 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold transition">등록</button>
             </div>
           </div>
@@ -2790,6 +2790,45 @@
       }
     }
 
+    function formatNoteContentWithLinks(text) {
+      const raw = String(text || '');
+      const urlRegex = /(https?:\/\/[^\s<>"']+|(?:www\.)?(?:youtube\.com|youtu\.be)\/[^\s<>"']+)/gi;
+      let result = '';
+      let lastIndex = 0;
+      let match;
+
+      while ((match = urlRegex.exec(raw)) !== null) {
+        if (match.index > lastIndex) {
+          result += escapeHtml(raw.slice(lastIndex, match.index));
+        }
+        let matchedUrl = match[0];
+        let trailing = '';
+        while (matchedUrl.length > 0 && /[.,!?;:)\]]$/.test(matchedUrl)) {
+          trailing = matchedUrl.slice(-1) + trailing;
+          matchedUrl = matchedUrl.slice(0, -1);
+        }
+        const href = /^https?:\/\//i.test(matchedUrl) ? matchedUrl : ('https://' + matchedUrl);
+        const safeHref = escapeHtml(href);
+        const isYt = /(?:youtube\.com|youtu\.be)/i.test(matchedUrl);
+        const isShorts = /youtube\.com\/shorts\//i.test(matchedUrl);
+
+        if (isYt) {
+          const label = isShorts ? '▶ 유튜브 쇼츠 보기 ↗' : '▶ 유튜브 영상 보기 ↗';
+          result += `<a href="${safeHref}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold no-underline align-middle shadow-sm transition">${label}</a>`;
+        } else {
+          const display = escapeHtml(matchedUrl.length > 42 ? matchedUrl.slice(0, 40) + '…' : matchedUrl);
+          result += `<a href="${safeHref}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="text-emerald-700 hover:text-emerald-900 underline break-all font-medium">${display}</a>`;
+        }
+        if (trailing) result += escapeHtml(trailing);
+        lastIndex = urlRegex.lastIndex;
+      }
+
+      if (lastIndex < raw.length) {
+        result += escapeHtml(raw.slice(lastIndex));
+      }
+      return result;
+    }
+
     function renderMountainNotesHtml(notes) {
       const listEl = document.getElementById('mountainPublicNotesList');
       const badge = document.getElementById('noteCountBadge');
@@ -2807,7 +2846,7 @@
             </div>
             ${n.isOwner ? `<button type="button" onclick="deletePublicNote('${n.noteId}')" class="text-[11px] font-bold text-rose-600 hover:underline">삭제</button>` : ''}
           </div>
-          <p class="text-xs sm:text-sm text-stone-700 leading-relaxed break-words">${escapeHtml(n.content)}</p>
+          <p class="text-xs sm:text-sm text-stone-700 leading-relaxed break-words">${formatNoteContentWithLinks(n.content)}</p>
         </div>
       `).join('');
     }
