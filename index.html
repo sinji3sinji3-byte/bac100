@@ -282,19 +282,25 @@
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-3">
           <div>
             <div class="flex flex-wrap items-center gap-2 mb-1">
-              <p class="text-xs sm:text-sm text-emerald-200 font-medium">블랙야크 100대 명산 완등 현황</p>
+              <p class="text-xs sm:text-sm text-emerald-200 font-medium">나의 산행 완등 현황</p>
               <span id="cloudStatusBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/15 text-amber-200 border border-white/20">🔒 비밀번호 로그인 시 암호화 저장</span>
             </div>
-            <div class="flex items-baseline gap-2.5">
+            <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+              <span class="text-xs font-bold text-emerald-200/90">100대</span>
               <span id="statCompleted" class="text-3xl sm:text-4xl font-extrabold text-white">0</span>
               <span class="text-base sm:text-lg text-emerald-200/80 font-semibold">/ 100좌</span>
-              <span id="statPercentBadge" class="ml-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-400/20 text-amber-200 border border-amber-300/30">0%</span>
+              <span id="statPercentBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-400/20 text-amber-200 border border-amber-300/30">0%</span>
+              <span id="statTotalClimbedBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/15 text-white border border-white/25">총 완등 0좌</span>
             </div>
           </div>
-          <div class="grid grid-cols-3 gap-3 sm:gap-5 text-left sm:text-right">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-5 text-left sm:text-right">
             <div>
-              <p class="text-[11px] text-emerald-200/80">블랙야크 100+ (전국)</p>
+              <p class="text-[11px] text-emerald-200/80">블랙야크 100+</p>
               <p id="statNearbyDone" class="text-base sm:text-lg font-bold text-violet-200">0 / 114</p>
+            </div>
+            <div>
+              <p class="text-[11px] text-emerald-200/80">그 외 (동네산)</p>
+              <p id="statCustomDone" class="text-base sm:text-lg font-bold text-cyan-200">0 / 0</p>
             </div>
             <div>
               <p class="text-[11px] text-emerald-200/80">누적 정복 고도</p>
@@ -302,7 +308,7 @@
             </div>
             <div>
               <p class="text-[11px] text-emerald-200/80">가까운 미완등</p>
-              <p id="statNearestUnvisited" class="text-base sm:text-lg font-bold text-emerald-200 truncate max-w-[120px] sm:max-w-none">-</p>
+              <p id="statNearestUnvisited" class="text-base sm:text-lg font-bold text-emerald-200 truncate max-w-[140px] sm:max-w-none">-</p>
             </div>
           </div>
         </div>
@@ -1998,7 +2004,9 @@
     function renderHeaderStats() {
       const bacDone = RAW_BAC100.filter(m => state.visited[m.id]?.completed);
       const nearbyDone = getNearbyCompletedCount();
+      const customDone = CUSTOM_MOUNTAINS.filter(m => state.visited[m.id]?.completed).length;
       const count = bacDone.length;
+      const totalDone = count + nearbyDone + customDone;
       const pct = Math.round((count / RAW_BAC100.length) * 100);
       const totalHeight = ALL_MOUNTAINS
         .filter(m => state.visited[m.id]?.completed)
@@ -2006,7 +2014,11 @@
 
       document.getElementById('statCompleted').textContent = count;
       document.getElementById('statPercentBadge').textContent = `${pct}%`;
+      const totalBadge = document.getElementById('statTotalClimbedBadge');
+      if (totalBadge) totalBadge.textContent = `총 완등 ${totalDone}좌`;
       document.getElementById('statNearbyDone').textContent = `${nearbyDone} / ${RAW_NEARBY.length}`;
+      const customDoneEl = document.getElementById('statCustomDone');
+      if (customDoneEl) customDoneEl.textContent = `${customDone} / ${CUSTOM_MOUNTAINS.length}`;
       document.getElementById('statElevation').textContent = `${totalHeight.toLocaleString()} m`;
       document.getElementById('progressBarFill').style.width = `${pct}%`;
       document.getElementById('currentOriginLabel').textContent = state.origin.name;
