@@ -266,6 +266,10 @@
             <span class="hidden sm:inline">복원</span>
           </label>
           <input id="importInput" type="file" accept="application/json" class="hidden" />
+          <button id="openGuideModalBtn" type="button" title="사용법 및 업데이트 안내" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-medium text-white transition">
+            <span>📖</span>
+            <span class="hidden sm:inline">사용법</span>
+          </button>
           <button id="darkModeToggleBtn" type="button" title="야간 모드 전환" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-medium text-white transition">
             <span id="darkModeIcon">🌙</span>
             <span id="darkModeLabel" class="hidden sm:inline">야간</span>
@@ -988,6 +992,36 @@
           <button id="cancelAddCustomBtn" type="button" class="px-4 py-2 rounded-xl border border-stone-200 text-xs font-bold text-stone-600 hover:bg-stone-50">취소</button>
           <button id="submitAddCustomBtn" type="button" class="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold shadow-sm transition">그 외 카테고리에 등록하기</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- App Guide & Auto-Update Modal -->
+  <div id="appGuideModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 modal-backdrop">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden border border-stone-200">
+      <div class="px-5 py-4 bg-gradient-to-r from-[#1B4332] to-[#2D6A4F] text-white flex items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="guideModalBadge" class="px-2 py-0.5 rounded-md bg-white/20 text-[11px] font-bold">v2026.12.1</span>
+            <span id="guideModalSubLabel" class="text-[11px] text-emerald-100 font-medium">블랙야크 100대 · 100+ · 동네산 트래커</span>
+          </div>
+          <h2 id="guideModalTitle" class="text-lg font-extrabold mt-1">📖 사용법 가이드</h2>
+        </div>
+        <button id="closeGuideModalBtn" type="button" class="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white transition" aria-label="닫기">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="guideModalBody" class="p-5 overflow-y-auto custom-scroll space-y-4"></div>
+
+      <div class="px-5 py-3.5 bg-stone-50 border-t border-stone-200/80 flex flex-wrap items-center justify-between gap-2">
+        <button id="guideSwitchToFullBtn" type="button" class="hidden px-3.5 py-2 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-xs font-bold text-stone-700 transition">
+          📖 전체 사용법 보기
+        </button>
+        <p id="guideFooterHint" class="text-[11px] text-stone-500">상단 <strong>📖 사용법</strong> 버튼에서 언제든 다시 볼 수 있어요.</p>
+        <button id="guideConfirmBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold shadow-sm transition">
+          확인 · 다시 보지 않기
+        </button>
       </div>
     </div>
   </div>
@@ -3864,7 +3898,169 @@
       } catch (e) {}
     }
 
-    document.addEventListener('DOMContentLoaded', initApp);
+    // ===========================
+    // App Guide & Auto-Update Notice (Single Source of Truth)
+    // ===========================
+    const APP_GUIDE_CONFIG = {
+      version: '2026.12.1',
+      whatsNew: [
+        {
+          icon: '🌲',
+          title: '그 외 (동네산) 공유 & AI 자동 채우기',
+          desc: '100대·100+에 없는 동네산도 산 이름만 넣고 [AI 자동 채우기]로 등록해 모두와 공유할 수 있습니다. 지도·카드에 청록(완등)/회색(미완등) 전용 색상이 표시됩니다.'
+        },
+        {
+          icon: '📊',
+          title: '상단 현황판 3대 카테고리 통합 표시',
+          desc: '100대 명산, 블랙야크 100+, 그 외(동네산) 완등 현황과 전체 총 완등 수를 한눈에 확인할 수 있습니다.'
+        },
+        {
+          icon: '▶️',
+          title: '모두의 산행 한줄팁 · 유튜브 링크 자동 연결',
+          desc: '한줄팁에 유튜브 쇼츠나 영상 주소를 넣으면 유튜브로 바로 이동하는 버튼으로 자동 변환됩니다.'
+        }
+      ],
+      guideSections: [
+        {
+          icon: '📍',
+          title: '1. 출발지 설정 & 거리·자차 시간 계산',
+          desc: '상단 [출발지]에서 GPS 현재 위치나 동·읍·면 검색으로 내 출발지를 지정하면 모든 산의 거리와 예상 자차 시간이 자동 계산됩니다.'
+        },
+        {
+          icon: '🔒',
+          title: '2. 로그인 & 개인 암호화 클라우드 저장',
+          desc: '이메일과 나만의 비밀번호로 로그인하면 완등 기록과 비공개 인증샷이 AES-GCM으로 암호화되어 저장됩니다. 비공개 사진은 관리자도 볼 수 없습니다.'
+        },
+        {
+          icon: '🏔️',
+          title: '3. 3개 카테고리 지도 구분 & + 동네산 추가',
+          desc: '100대(초록/주황), 100+(파랑/보라), 그 외 동네산(청록/회색)으로 완등·미완등이 한눈에 구분됩니다. 없는 산은 [+ 동네산 추가]에서 AI 자동 채우기로 공유 등록하세요.',
+          updatedIn: '2026.12.1'
+        },
+        {
+          icon: '📅',
+          title: '4. 완등 체크 & 여러 번 오른 재방문 기록',
+          desc: '산 카드나 상세창에서 완등 체크 후 날짜를 수정하거나 2회차·3회차 재방문 날짜를 추가할 수 있습니다. [최근 완등 날짜순]과 [완등 순서] 정렬을 지원합니다.'
+        },
+        {
+          icon: '📸',
+          title: '5. 인증샷 앨범 & 모두의 산행 한줄팁',
+          desc: '산 상세창에서 공개/비공개 인증샷을 올리고, 주차·코스 한줄팁을 남길 수 있습니다. 유튜브 쇼츠·영상 링크를 넣으면 바로 이동 버튼이 생깁니다.',
+          updatedIn: '2026.12.1'
+        },
+        {
+          icon: '🍽️',
+          title: '6. 산행 편의 바로가기 & 야간 모드',
+          desc: '상세창에서 정상석 검색, 주변 맛집, 전통시장, 안내산악회, 네이버 길찾기를 원클릭으로 열 수 있고, 상단 [🌙 야간] 버튼으로 다크 모드를 전환할 수 있습니다.'
+        }
+      ]
+    };
+
+    const GUIDE_SEEN_KEY = 'bac100_seen_guide_ver';
+
+    function openAppGuideModal(mode = 'full') {
+      const modal = document.getElementById('appGuideModal');
+      const body = document.getElementById('guideModalBody');
+      const titleEl = document.getElementById('guideModalTitle');
+      const badgeEl = document.getElementById('guideModalBadge');
+      const switchBtn = document.getElementById('guideSwitchToFullBtn');
+      const hintEl = document.getElementById('guideFooterHint');
+      const confirmBtn = document.getElementById('guideConfirmBtn');
+      if (!modal || !body) return;
+
+      badgeEl.textContent = `v${APP_GUIDE_CONFIG.version}`;
+
+      if (mode === 'update') {
+        titleEl.textContent = '✨ 새로 업데이트된 기능';
+        switchBtn.classList.remove('hidden');
+        hintEl.classList.add('hidden');
+        confirmBtn.textContent = '확인 (다시 보지 않기)';
+        body.innerHTML = `
+          <div class="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-3.5 text-xs text-emerald-900 leading-relaxed">
+            이전 방문 이후 <strong>v${escapeHtml(APP_GUIDE_CONFIG.version)}</strong> 업데이트가 반영되었습니다! 새로 추가된 기능만 간단히 알려드려요.
+          </div>
+          <div class="space-y-2.5">
+            ${APP_GUIDE_CONFIG.whatsNew.map(item => `
+              <div class="rounded-2xl border border-stone-200/90 bg-stone-50/70 p-3.5 flex items-start gap-3">
+                <span class="text-xl leading-none shrink-0 mt-0.5">${item.icon}</span>
+                <div class="min-w-0">
+                  <p class="text-sm font-extrabold text-stone-900 mb-0.5">${escapeHtml(item.title)}</p>
+                  <p class="text-xs text-stone-600 leading-relaxed">${escapeHtml(item.desc)}</p>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      } else {
+        titleEl.textContent = '📖 사용법 가이드';
+        switchBtn.classList.add('hidden');
+        hintEl.classList.remove('hidden');
+        confirmBtn.textContent = '확인 · 시작하기';
+        body.innerHTML = `
+          <div class="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-3.5">
+            <p class="text-xs font-extrabold text-emerald-900 mb-1.5">✨ 최신 업데이트 (v${escapeHtml(APP_GUIDE_CONFIG.version)})</p>
+            <ul class="space-y-1 text-xs text-emerald-900/90 list-disc pl-4">
+              ${APP_GUIDE_CONFIG.whatsNew.map(item => `<li><strong>${escapeHtml(item.title)}</strong></li>`).join('')}
+            </ul>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            ${APP_GUIDE_CONFIG.guideSections.map(sec => `
+              <div class="rounded-2xl border border-stone-200/90 bg-stone-50/70 p-3.5">
+                <div class="flex items-center justify-between gap-1.5 mb-1">
+                  <p class="text-xs font-extrabold text-stone-900 flex items-center gap-1.5">
+                    <span>${sec.icon}</span>
+                    <span>${escapeHtml(sec.title)}</span>
+                  </p>
+                  ${sec.updatedIn === APP_GUIDE_CONFIG.version ? '<span class="shrink-0 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-extrabold">NEW</span>' : ''}
+                </div>
+                <p class="text-xs text-stone-600 leading-relaxed">${escapeHtml(sec.desc)}</p>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+
+      modal.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeAppGuideModal(markSeen = true) {
+      const modal = document.getElementById('appGuideModal');
+      if (modal) modal.classList.add('hidden');
+      if (markSeen) {
+        storageWrite(GUIDE_SEEN_KEY, APP_GUIDE_CONFIG.version);
+      }
+    }
+
+    function initAppGuidePopup() {
+      const openBtn = document.getElementById('openGuideModalBtn');
+      const closeBtn = document.getElementById('closeGuideModalBtn');
+      const confirmBtn = document.getElementById('guideConfirmBtn');
+      const switchBtn = document.getElementById('guideSwitchToFullBtn');
+      const modal = document.getElementById('appGuideModal');
+
+      if (openBtn) openBtn.addEventListener('click', () => openAppGuideModal('full'));
+      if (closeBtn) closeBtn.addEventListener('click', () => closeAppGuideModal(true));
+      if (confirmBtn) confirmBtn.addEventListener('click', () => closeAppGuideModal(true));
+      if (switchBtn) switchBtn.addEventListener('click', () => openAppGuideModal('full'));
+      if (modal) {
+        modal.addEventListener('click', (e) => {
+          if (e.target.id === 'appGuideModal') closeAppGuideModal(true);
+        });
+      }
+
+      const seenVer = storageRead(GUIDE_SEEN_KEY);
+      if (!seenVer) {
+        setTimeout(() => openAppGuideModal('full'), 450);
+      } else if (seenVer !== APP_GUIDE_CONFIG.version) {
+        setTimeout(() => openAppGuideModal('update'), 450);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initApp();
+      initAppGuidePopup();
+    });
   </script>
 </body>
 </html>
