@@ -229,6 +229,22 @@
       color: #f8fafc !important;
       border: 1px solid #475569 !important;
     }
+    @keyframes eventPopIn {
+      0% { opacity: 0; transform: scale(0.84) translateY(20px); }
+      65% { opacity: 1; transform: scale(1.03) translateY(-4px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes eventPopOut {
+      0% { opacity: 1; transform: scale(1) translateY(0); }
+      100% { opacity: 0; transform: scale(0.94) translateY(-12px); }
+    }
+    @keyframes eventFloatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .event-enter { animation: eventPopIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .event-exit { animation: eventPopOut 0.32s ease-in forwards; }
+    .event-float-badge { animation: eventFloatSlow 2.6s ease-in-out infinite; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -702,11 +718,29 @@
                 <button id="photoVisPublicBtn" type="button" class="px-2.5 py-1 rounded-md text-stone-600 hover:text-stone-900 transition">🌍 공개 (모두 보기)</button>
               </div>
               <label for="photoUploadInput" id="photoUploadLabel" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold shadow-sm transition">
-                <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>인증샷 올리기
+                <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>사진 고르기
               </label>
               <input id="photoUploadInput" type="file" accept="image/*" class="hidden" />
             </div>
             <p id="photoVisHint" class="text-[11px] text-indigo-700">🔒 비공개 선택 시 내 비밀번호로 암호화되어 Google Drive 관리자도 열람할 수 없습니다.</p>
+
+            <!-- Pending Photo Preview (Confirm before uploading) -->
+            <div id="photoPreviewBox" class="hidden rounded-xl border-2 border-dashed border-emerald-400 bg-emerald-50/70 p-3 space-y-2.5">
+              <div class="flex flex-col sm:flex-row items-center gap-3">
+                <img id="photoPreviewImg" src="" alt="선택한 인증샷 미리보기" class="w-full sm:w-32 h-28 object-cover rounded-lg border border-stone-200 bg-white shadow-sm" />
+                <div class="flex-1 w-full space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-extrabold text-emerald-950">업로드 전 미리보기</span>
+                    <span id="photoPreviewName" class="text-[11px] text-stone-500 truncate max-w-[160px]"></span>
+                  </div>
+                  <p class="text-[11px] text-stone-600">위 [비공개 / 공개] 설정을 확인한 뒤 업로드 확인을 눌러 주세요.</p>
+                  <div class="flex items-center gap-2">
+                    <button id="cancelPendingPhotoBtn" type="button" class="px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 text-xs font-bold text-stone-700 transition">취소</button>
+                    <button id="confirmPendingPhotoBtn" type="button" class="flex-1 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-extrabold shadow-sm transition">⬆️ 이 사진 업로드 확인</button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div id="photoUploadLoggedOutBox" class="rounded-xl bg-amber-50/70 border border-amber-200/80 p-3 mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -1021,6 +1055,72 @@
         <p id="guideFooterHint" class="text-[11px] text-stone-500">상단 <strong>📖 사용법</strong> 버튼에서 언제든 다시 볼 수 있어요.</p>
         <button id="guideConfirmBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold shadow-sm transition">
           확인 · 다시 보지 않기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Climb Registration Confirmation Modal -->
+  <div id="confirmClimbModal" class="hidden fixed inset-0 z-[55] flex items-center justify-center p-4 bg-stone-950/60 modal-backdrop">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full overflow-hidden border border-stone-200">
+      <div id="confirmClimbHeader" class="px-5 py-4 bg-gradient-to-r from-[#1B4332] to-[#2D6A4F] text-white">
+        <p id="confirmClimbBadge" class="text-[11px] font-bold text-emerald-200 mb-0.5">완등 등록 확인</p>
+        <h3 id="confirmClimbTitle" class="text-lg font-extrabold">완등을 등록할까요?</h3>
+      </div>
+      <div class="p-5 space-y-3">
+        <div id="confirmClimbDateWrap">
+          <label for="confirmClimbDateInput" class="block text-xs font-bold text-stone-700 mb-1">완등 날짜</label>
+          <input id="confirmClimbDateInput" type="date" class="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm outline-none focus:border-emerald-600" />
+        </div>
+        <p id="confirmClimbDesc" class="text-xs text-stone-600 leading-relaxed">확인 버튼을 누르면 내 클라우드 기록에 저장됩니다.</p>
+        <div class="flex gap-2 pt-1">
+          <button id="cancelClimbConfirmBtn" type="button" class="flex-1 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-600 hover:bg-stone-50 transition">취소</button>
+          <button id="submitClimbConfirmBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold shadow-sm transition">✓ 완등 등록 확인</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Summit Celebration Event Overlay -->
+  <div id="celebrationOverlay" class="hidden fixed inset-0 z-[65] flex items-center justify-center p-4 bg-stone-950/65 backdrop-blur-sm">
+    <div id="celebrationCard" class="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl border border-white/25 bg-gradient-to-br from-[#143627] via-[#1B4332] to-[#0F292E] text-white p-6 text-center">
+      <div class="absolute -top-16 left-1/2 -translate-x-1/2 w-56 h-56 rounded-full bg-emerald-400/20 blur-3xl pointer-events-none"></div>
+      <div class="relative z-10">
+        <div id="evBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs font-extrabold mb-3">
+          🏔️ 완등!
+        </div>
+        <div class="event-float-badge w-20 h-20 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center text-4xl shadow-lg border border-white/30">
+          <span id="evEmoji">⛰️</span>
+        </div>
+        <h3 id="evHeadline" class="text-2xl font-extrabold tracking-tight mb-1">완등 축하합니다!</h3>
+        <p id="evSubline" class="text-sm text-emerald-100/90 font-medium mb-4">오늘도 정상까지 정말 고생 많으셨어요 👏</p>
+
+        <div class="grid grid-cols-3 gap-2 rounded-2xl bg-white/10 border border-white/15 p-3 mb-4">
+          <div>
+            <p class="text-[10px] text-emerald-200/80">정상 해발</p>
+            <p id="evHeight" class="text-sm font-extrabold text-amber-200">+0 m</p>
+          </div>
+          <div>
+            <p class="text-[10px] text-emerald-200/80">완등 현황</p>
+            <p id="evOrder" class="text-sm font-extrabold text-white">-</p>
+          </div>
+          <div>
+            <p class="text-[10px] text-emerald-200/80">총 누적 고도</p>
+            <p id="evTotalHeight" class="text-sm font-extrabold text-emerald-200">0 m</p>
+          </div>
+        </div>
+
+        <p id="evEncouragement" class="text-xs text-emerald-100/80 leading-relaxed mb-4"></p>
+
+        <div id="evTimerWrap" class="mb-3">
+          <div class="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+            <div id="evTimerBar" class="h-full bg-gradient-to-r from-amber-300 to-emerald-300" style="width: 100%; transition: width 3.5s linear;"></div>
+          </div>
+          <p class="text-[11px] text-emerald-200/75 mt-1.5">잠시 후 자동으로 닫힙니다 (화면을 누르면 바로 닫힘)</p>
+        </div>
+
+        <button id="evCloseBtn" type="button" class="w-full py-2.5 rounded-xl bg-white text-emerald-950 hover:bg-emerald-50 text-xs font-extrabold shadow-md transition">
+          확인 · 계속 기록하기
         </button>
       </div>
     </div>
@@ -1990,23 +2090,76 @@
     // ===========================
     // 8. Toggle Visit & Mutations
     // ===========================
+    let pendingClimbConfirmId = null;
+
     function toggleMountainVisit(id, event) {
       if (event) event.stopPropagation();
       if (!requireGoogleLogin('완등 체크 및 클라우드 저장')) return;
       const m = ALL_MOUNTAINS.find(x => x.id === id);
       if (!m) return;
 
+      pendingClimbConfirmId = id;
+      const prev = state.visited[id] || { completed: false };
+      const modal = document.getElementById('confirmClimbModal');
+      const header = document.getElementById('confirmClimbHeader');
+      const badge = document.getElementById('confirmClimbBadge');
+      const title = document.getElementById('confirmClimbTitle');
+      const desc = document.getElementById('confirmClimbDesc');
+      const dateWrap = document.getElementById('confirmClimbDateWrap');
+      const dateInput = document.getElementById('confirmClimbDateInput');
+      const submitBtn = document.getElementById('submitClimbConfirmBtn');
+
+      if (!prev.completed) {
+        const catLabel = m.category === 'custom' ? '🌲 그 외 (동네산)' : (m.category === 'bac100plus' ? '⭐ 블랙야크 100+' : `🏔️ 100대 명산 #${m.id}`);
+        header.className = m.category === 'custom'
+          ? 'px-5 py-4 bg-gradient-to-r from-teal-900 to-cyan-800 text-white'
+          : (m.category === 'bac100plus'
+            ? 'px-5 py-4 bg-gradient-to-r from-violet-900 to-indigo-800 text-white'
+            : 'px-5 py-4 bg-gradient-to-r from-[#1B4332] to-[#2D6A4F] text-white');
+        badge.textContent = `${catLabel} · 해발 ${m.height}m`;
+        title.textContent = `${m.name} 완등을 등록할까요?`;
+        desc.textContent = '아래 [완등 등록 확인] 버튼을 누르면 클라우드에 저장되고 축하 이벤트가 나타납니다.';
+        dateWrap.classList.remove('hidden');
+        const prevDates = getVisitDates(prev);
+        dateInput.value = prevDates.length ? prevDates[prevDates.length - 1] : getTodayString();
+        submitBtn.textContent = '✓ 완등 등록 확인';
+        submitBtn.className = 'flex-1 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold shadow-sm transition';
+      } else {
+        header.className = 'px-5 py-4 bg-gradient-to-r from-stone-800 to-stone-700 text-white';
+        badge.textContent = '완등 체크 해제 확인';
+        title.textContent = `${m.name} 완등 체크를 해제할까요?`;
+        desc.textContent = '실수로 누른 경우 [취소]를 누르면 기존 기록이 그대로 유지됩니다.';
+        dateWrap.classList.add('hidden');
+        submitBtn.textContent = '해제 확인';
+        submitBtn.className = 'flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-sm transition';
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function closeClimbConfirmModal() {
+      pendingClimbConfirmId = null;
+      const modal = document.getElementById('confirmClimbModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function executeToggleMountainVisit(id, chosenDate) {
+      const m = ALL_MOUNTAINS.find(x => x.id === id);
+      if (!m) return;
+
       const prev = state.visited[id] || { completed: false, date: '', dates: [], courseType: '인증 전용 꿀코스', memo: '' };
       const nowCompleted = !prev.completed;
       let dates = getVisitDates(prev);
-      if (nowCompleted && dates.length === 0) {
-        dates = [getTodayString()];
+      if (nowCompleted) {
+        const useDate = chosenDate || getTodayString();
+        if (!dates.includes(useDate)) {
+          dates = [...dates, useDate].sort((a, b) => a.localeCompare(b));
+        }
       }
       state.visited[id] = {
         ...prev,
         completed: nowCompleted,
         dates,
-        date: dates.length ? dates[dates.length - 1] : (nowCompleted ? getTodayString() : '')
+        date: dates.length ? dates[dates.length - 1] : (nowCompleted ? (chosenDate || getTodayString()) : '')
       };
       saveState();
       renderAll();
@@ -2016,20 +2169,226 @@
       }
 
       if (nowCompleted) {
+        const bacCount = getBacCompletedCount();
+        const plusCount = getNearbyCompletedCount();
+        const customCount = CUSTOM_MOUNTAINS.filter(x => state.visited[x.id]?.completed).length;
+        const totalDone = bacCount + plusCount + customCount;
+        const totalHeight = ALL_MOUNTAINS.filter(x => state.visited[x.id]?.completed).reduce((acc, x) => acc + x.height, 0);
+
+        let grandType = '';
+        let isMilestone = false;
+        let milestoneNum = 0;
+
         if (m.category === 'bac100') {
-          const count = getBacCompletedCount();
-          showToast(`${m.name} 100대 명산 완등 체크! (${count}/100)`);
-          if ((count === 100 || count % 10 === 0) && typeof confetti === 'function') {
-            confetti({ particleCount: 70, spread: 65, origin: { y: 0.7 } });
+          if (bacCount === RAW_BAC100.length) {
+            grandType = 'bac100';
+          } else if (bacCount > 0 && bacCount % 10 === 0) {
+            isMilestone = true;
+            milestoneNum = bacCount;
           }
-        } else if (m.category === 'custom') {
-          showToast(`🌲 ${m.name} (그 외 동네산) 완등 체크 완료!`);
-        } else {
+          showToast(`${m.name} 100대 명산 완등 체크! (${bacCount}/100)`);
+        } else if (m.category === 'bac100plus') {
+          if (plusCount === RAW_NEARBY.length) {
+            grandType = 'bac100plus';
+          } else if (plusCount > 0 && plusCount % 10 === 0) {
+            isMilestone = true;
+            milestoneNum = plusCount;
+          }
           showToast(`${m.name} (블랙야크 명산 100+) 완등 체크 완료!`);
+        } else {
+          showToast(`🌲 ${m.name} (그 외 동네산) 완등 체크 완료!`);
         }
+
+        triggerSummitCelebration({
+          mountain: m,
+          bacCount,
+          plusCount,
+          totalDone,
+          totalHeight,
+          isMilestone,
+          milestoneNum,
+          grandType
+        });
       } else {
         showToast(`${m.name} 완등 체크를 해제했습니다.`);
       }
+    }
+
+
+    const SUMMIT_MILESTONE_TIERS = {
+      10: { emoji: '🥾', badge: '🎯 10산 돌파!', title: '10번째 명산 완등 달성!', msg: '산행의 즐거움이 본격적으로 시작되는 10좌입니다!' },
+      20: { emoji: '🌿', badge: '🎯 20산 돌파!', title: '20번째 명산 완등 달성!', msg: '어느새 베테랑 산행인의 발걸음이 되었네요!' },
+      30: { emoji: '⛰️', badge: '🎯 30산 돌파!', title: '30번째 명산 완등 달성!', msg: '30좌의 정상 바람을 마신 진정한 등산러!' },
+      40: { emoji: '🔥', badge: '🎯 40산 돌파!', title: '40번째 명산 완등 달성!', msg: '포기 없는 열정으로 40좌 고지를 넘었습니다!' },
+      50: { emoji: '🏅', badge: '🌟 절반 정복 · 50산!', title: '대망의 50번째 명산 완등!', msg: '드디어 반환점 절반을 넘어섰습니다. 정말 대단해요!' },
+      60: { emoji: '🦅', badge: '🎯 60산 돌파!', title: '60번째 명산 완등 달성!', msg: '이제 전국의 웬만한 명산은 모두 내 손안에!' },
+      70: { emoji: '🌄', badge: '🎯 70산 돌파!', title: '70번째 명산 완등 달성!', msg: '100좌 완등의 능선이 눈앞에 보이기 시작했습니다!' },
+      80: { emoji: '⚡', badge: '🎯 80산 돌파!', title: '80번째 명산 완등 달성!', msg: '막바지 스퍼트! 80좌까지 오신 끈기가 존경스럽습니다!' },
+      90: { emoji: '🚀', badge: '🎯 90산 카운트다운!', title: '90번째 명산 완등 달성!', msg: '이제 마지막 스퍼트! 끝까지 화이팅!' }
+    };
+
+    const SUMMIT_ENCOURAGEMENTS = [
+      '정상까지 오르시느라 정말 고생 많으셨어요!',
+      '오늘의 땀방울이 멋진 산행 기록으로 남았습니다.',
+      '하산길도 안전하게! 오늘 산행 최고였어요.',
+      '멋진 정상 완등 완료! 다음 산도 응원할게요.'
+    ];
+
+    let celebCloseTimer = null;
+    let celebHideTimer = null;
+
+    function playSummitChime(tier) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const notes = tier === 'grand'
+          ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98]
+          : (tier === 'milestone' ? [523.25, 659.25, 783.99, 1046.5] : [523.25, 659.25, 783.99]);
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = tier === 'grand' ? 'sine' : 'triangle';
+          osc.frequency.value = freq;
+          const start = ctx.currentTime + idx * (tier === 'grand' ? 0.08 : 0.09);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.exponentialRampToValueAtTime(tier === 'grand' ? 0.14 : 0.11, start + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + (tier === 'grand' ? 0.65 : 0.42));
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.7);
+        });
+      } catch (e) {}
+    }
+
+    function closeSummitCelebration() {
+      if (celebCloseTimer) { clearTimeout(celebCloseTimer); celebCloseTimer = null; }
+      if (celebHideTimer) { clearTimeout(celebHideTimer); celebHideTimer = null; }
+      const overlay = document.getElementById('celebrationOverlay');
+      const card = document.getElementById('celebrationCard');
+      if (!overlay || !card) return;
+      card.classList.remove('event-enter');
+      card.classList.add('event-exit');
+      celebHideTimer = setTimeout(() => {
+        overlay.classList.add('hidden');
+        card.classList.remove('event-exit');
+      }, 300);
+    }
+
+    function triggerSummitCelebration({ mountain, bacCount, plusCount, totalDone, totalHeight, isMilestone, milestoneNum, grandType }) {
+      if (celebCloseTimer) { clearTimeout(celebCloseTimer); celebCloseTimer = null; }
+      if (celebHideTimer) { clearTimeout(celebHideTimer); celebHideTimer = null; }
+
+      const overlay = document.getElementById('celebrationOverlay');
+      const card = document.getElementById('celebrationCard');
+      const badgeEl = document.getElementById('evBadge');
+      const emojiEl = document.getElementById('evEmoji');
+      const headEl = document.getElementById('evHeadline');
+      const subEl = document.getElementById('evSubline');
+      const heightEl = document.getElementById('evHeight');
+      const orderEl = document.getElementById('evOrder');
+      const totalHEl = document.getElementById('evTotalHeight');
+      const encEl = document.getElementById('evEncouragement');
+      const timerBar = document.getElementById('evTimerBar');
+      if (!overlay || !card) return;
+
+      card.className = 'relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl border p-6 text-center text-white ';
+      let soundTier = 'normal';
+      let durationMs = 3500;
+      const randMsg = SUMMIT_ENCOURAGEMENTS[Math.floor(Math.random() * SUMMIT_ENCOURAGEMENTS.length)];
+
+      if (grandType === 'bac100') {
+        soundTier = 'grand';
+        durationMs = 5500;
+        card.className += 'border-amber-300/70 bg-gradient-to-br from-amber-700 via-emerald-900 to-stone-950';
+        badgeEl.textContent = `🏆 GRAND FINALE · 100/100좌`;
+        emojiEl.textContent = '🏆';
+        headEl.textContent = '블랙야크 100대 명산 완전 정복!';
+        subEl.textContent = `100번째 '${mountain.name}' 정상에서 전설을 쓰셨습니다!`;
+        encEl.textContent = '대한민국 100대 명산을 모두 오르신 위대한 산행인! 진심으로 축하드립니다.';
+        orderEl.textContent = '100 / 100좌';
+      } else if (grandType === 'bac100plus') {
+        soundTier = 'grand';
+        durationMs = 5500;
+        card.className += 'border-violet-300/70 bg-gradient-to-br from-violet-900 via-indigo-950 to-fuchsia-950';
+        badgeEl.textContent = `👑 ALL CLEAR · 100+ (${RAW_NEARBY.length}/${RAW_NEARBY.length}좌)`;
+        emojiEl.textContent = '👑';
+        headEl.textContent = '블랙야크 100+ 명산 완전 정복!';
+        subEl.textContent = `전국 ${RAW_NEARBY.length}좌의 모든 봉우리를 밟으셨습니다!`;
+        encEl.textContent = '전국 숨은 명산까지 완벽히 완등하신 진정한 마스터입니다!';
+        orderEl.textContent = `${RAW_NEARBY.length} / ${RAW_NEARBY.length}좌`;
+      } else if (isMilestone) {
+        soundTier = 'milestone';
+        durationMs = 4200;
+        const mInfo = SUMMIT_MILESTONE_TIERS[milestoneNum] || {
+          emoji: '🎉',
+          badge: `🎯 ${milestoneNum}산 돌파!`,
+          title: `${milestoneNum}번째 명산 완등 달성!`,
+          msg: '꾸준한 산행이 정말 멋집니다. 다음 목표까지 화이팅!'
+        };
+        card.className += 'border-amber-300/40 bg-gradient-to-br from-[#1B4332] via-[#264d36] to-[#3d2e10]';
+        badgeEl.textContent = mInfo.badge;
+        emojiEl.textContent = mInfo.emoji;
+        headEl.textContent = mInfo.title;
+        subEl.textContent = `${mountain.name} 정상에서 빛나는 ${milestoneNum}산 기록!`;
+        encEl.textContent = mInfo.msg;
+        orderEl.textContent = mountain.category === 'bac100' ? `${bacCount} / 100좌` : `${plusCount} / ${RAW_NEARBY.length}좌`;
+      } else if (mountain.category === 'custom') {
+        card.className += 'border-cyan-300/35 bg-gradient-to-br from-[#134e4a] via-[#155e75] to-[#0f172a]';
+        badgeEl.textContent = '🌲 그 외 (동네산) 완등!';
+        emojiEl.textContent = '🌲';
+        headEl.textContent = `${mountain.name} 완등 축하합니다!`;
+        subEl.textContent = randMsg;
+        encEl.textContent = '가까운 동네산 한 걸음도 소중한 산행 기록이에요.';
+        orderEl.textContent = `총 완등 ${totalDone}좌`;
+      } else if (mountain.category === 'bac100plus') {
+        card.className += 'border-violet-300/35 bg-gradient-to-br from-[#3b0764] via-[#312e81] to-[#1e1b4b]';
+        badgeEl.textContent = '⭐ 블랙야크 100+ 완등!';
+        emojiEl.textContent = '⛰️';
+        headEl.textContent = `${mountain.name} 완등 축하합니다!`;
+        subEl.textContent = randMsg;
+        encEl.textContent = '100+ 명산 정복 리스트에 또 하나가 채워졌습니다.';
+        orderEl.textContent = `${plusCount} / ${RAW_NEARBY.length}좌`;
+      } else {
+        card.className += 'border-white/25 bg-gradient-to-br from-[#143627] via-[#1B4332] to-[#0F292E]';
+        badgeEl.textContent = '🏔️ 블랙야크 100대 명산 완등!';
+        emojiEl.textContent = '🏔️';
+        headEl.textContent = `${mountain.name} 완등 축하합니다!`;
+        subEl.textContent = randMsg;
+        encEl.textContent = '한 걸음씩 쌓인 기록이 멋진 산행 지도가 되고 있어요.';
+        orderEl.textContent = `${bacCount} / 100좌`;
+      }
+
+      heightEl.textContent = `+${Number(mountain.height || 0).toLocaleString()} m`;
+      totalHEl.textContent = `${Number(totalHeight || 0).toLocaleString()} m`;
+
+      card.classList.remove('event-exit');
+      card.classList.add('event-enter');
+      overlay.classList.remove('hidden');
+
+      if (typeof confetti === 'function') {
+        if (soundTier === 'grand') {
+          const colors = grandType === 'bac100' ? ['#FBBF24', '#34D399', '#FFFFFF'] : ['#C084FC', '#818CF8', '#FDE047', '#FFFFFF'];
+          confetti({ particleCount: 110, angle: 60, spread: 70, origin: { x: 0.1, y: 0.65 }, colors });
+          confetti({ particleCount: 110, angle: 120, spread: 70, origin: { x: 0.9, y: 0.65 }, colors });
+          setTimeout(() => confetti({ particleCount: 140, spread: 100, origin: { y: 0.55 }, colors }), 320);
+        } else {
+          confetti({
+            particleCount: isMilestone ? 120 : 65,
+            spread: isMilestone ? 85 : 60,
+            origin: { y: 0.62 }
+          });
+        }
+      }
+      playSummitChime(soundTier);
+
+      timerBar.style.transition = 'none';
+      timerBar.style.width = '100%';
+      void timerBar.offsetWidth;
+      timerBar.style.transition = `width ${durationMs / 1000}s linear`;
+      timerBar.style.width = '0%';
+      celebCloseTimer = setTimeout(closeSummitCelebration, durationMs);
     }
 
     // ===========================
@@ -2954,7 +3313,16 @@
       loadMountainPublicNotes(id);
     }
 
+    let pendingPhotoDataUrl = '';
+
+    function resetPendingPhotoPreview() {
+      pendingPhotoDataUrl = '';
+      const box = document.getElementById('photoPreviewBox');
+      if (box) box.classList.add('hidden');
+    }
+
     function closeDetailModal() {
+      resetPendingPhotoPreview();
       state.selectedMountainId = null;
       state.currentPhotos = [];
       document.getElementById('detailModal').classList.add('hidden');
@@ -3818,12 +4186,35 @@
         if (!file || !state.selectedMountainId || !state.currentUser || !state.activePassword) return;
         const label = document.getElementById('photoUploadLabel');
         const origHtml = label.innerHTML;
-        label.textContent = state.photoUploadPublic ? '업로드 중...' : '암호화 업로드 중...';
+        label.textContent = '사진 준비 중...';
         try {
           const dataUrl = await compressImageFile(file, 720, 0.72);
-          let payload = dataUrl;
+          pendingPhotoDataUrl = dataUrl;
+          document.getElementById('photoPreviewImg').src = dataUrl;
+          document.getElementById('photoPreviewName').textContent = file.name || 'summit_photo.jpg';
+          document.getElementById('photoPreviewBox').classList.remove('hidden');
+        } catch (err) {
+          showToast('사진을 불러오지 못했습니다. 다른 사진을 선택해 주세요.');
+        } finally {
+          label.innerHTML = origHtml;
+          if (window.lucide) lucide.createIcons();
+        }
+      });
+
+      document.getElementById('cancelPendingPhotoBtn').addEventListener('click', () => {
+        resetPendingPhotoPreview();
+      });
+
+      document.getElementById('confirmPendingPhotoBtn').addEventListener('click', async () => {
+        if (!pendingPhotoDataUrl || !state.selectedMountainId || !state.currentUser || !state.activePassword) return;
+        const btn = document.getElementById('confirmPendingPhotoBtn');
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = state.photoUploadPublic ? '업로드 중...' : '암호화 업로드 중...';
+        try {
+          let payload = pendingPhotoDataUrl;
           if (!state.photoUploadPublic) {
-            const enc = await encryptPayload({ dataUrl }, state.activePassword);
+            const enc = await encryptPayload({ dataUrl: pendingPhotoDataUrl }, state.activePassword);
             payload = JSON.stringify(enc);
           }
           const res = await cloudPostPhotoAction({
@@ -3835,19 +4226,37 @@
             payload
           });
           if (!res.ok) throw new Error(res.error || '업로드 실패');
+          resetPendingPhotoPreview();
           showToast(state.photoUploadPublic ? '🌍 공개 인증샷이 등록되었습니다!' : '🔒 비공개 인증샷이 암호화 저장되었습니다!');
           loadMountainPhotos(state.selectedMountainId, true);
         } catch (err) {
           showToast('인증샷 업로드에 실패했습니다. 잠시 후 다시 시도해 주세요.');
         } finally {
-          label.innerHTML = origHtml;
-          if (window.lucide) lucide.createIcons();
+          btn.disabled = false;
+          btn.textContent = origText;
         }
       });
+
+      // Climb confirmation modal & Celebration overlay listeners
+      document.getElementById('cancelClimbConfirmBtn').addEventListener('click', closeClimbConfirmModal);
+      document.getElementById('confirmClimbModal').addEventListener('click', (e) => {
+        if (e.target.id === 'confirmClimbModal') closeClimbConfirmModal();
+      });
+      document.getElementById('submitClimbConfirmBtn').addEventListener('click', () => {
+        if (pendingClimbConfirmId == null) return;
+        const targetId = pendingClimbConfirmId;
+        const chosenDate = (document.getElementById('confirmClimbDateInput').value || '').trim();
+        closeClimbConfirmModal();
+        executeToggleMountainVisit(targetId, chosenDate);
+      });
+      document.getElementById('evCloseBtn').addEventListener('click', closeSummitCelebration);
+      document.getElementById('celebrationOverlay').addEventListener('click', closeSummitCelebration);
 
       // ESC key to close modals
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
+          closeSummitCelebration();
+          closeClimbConfirmModal();
           closePhotoLightbox();
           closeDetailModal();
           closeOriginModal();
@@ -3902,22 +4311,17 @@
     // App Guide & Auto-Update Notice (Single Source of Truth)
     // ===========================
     const APP_GUIDE_CONFIG = {
-      version: '2026.12.1',
+      version: '2026.12.2',
       whatsNew: [
         {
-          icon: '🌲',
-          title: '그 외 (동네산) 공유 & AI 자동 채우기',
-          desc: '100대·100+에 없는 동네산도 산 이름만 넣고 [AI 자동 채우기]로 등록해 모두와 공유할 수 있습니다. 지도·카드에 청록(완등)/회색(미완등) 전용 색상이 표시됩니다.'
+          icon: '🎉',
+          title: '완등 등록 확인 창 & 단계별 축하 이벤트',
+          desc: '체크 시 날짜 확인 후 등록되며, 완등 축하 화면이 떴다가 자동으로 사라집니다. 10·20·30…90산 마일스톤과 100대(100/100)·100+(114/114) 완전 정복 시 더욱 화려한 이벤트가 열립니다!'
         },
         {
-          icon: '📊',
-          title: '상단 현황판 3대 카테고리 통합 표시',
-          desc: '100대 명산, 블랙야크 100+, 그 외(동네산) 완등 현황과 전체 총 완등 수를 한눈에 확인할 수 있습니다.'
-        },
-        {
-          icon: '▶️',
-          title: '모두의 산행 한줄팁 · 유튜브 링크 자동 연결',
-          desc: '한줄팁에 유튜브 쇼츠나 영상 주소를 넣으면 유튜브로 바로 이동하는 버튼으로 자동 변환됩니다.'
+          icon: '📷',
+          title: '인증샷 미리보기 후 확인 업로드',
+          desc: '사진을 고르면 바로 올라가지 않고, 미리보기와 공개/비공개 설정을 확인한 뒤 [이 사진 업로드 확인]을 눌러야 등록됩니다.'
         }
       ],
       guideSections: [
@@ -3939,14 +4343,15 @@
         },
         {
           icon: '📅',
-          title: '4. 완등 체크 & 여러 번 오른 재방문 기록',
-          desc: '산 카드나 상세창에서 완등 체크 후 날짜를 수정하거나 2회차·3회차 재방문 날짜를 추가할 수 있습니다. [최근 완등 날짜순]과 [완등 순서] 정렬을 지원합니다.'
+          title: '4. 확인 후 완등 등록 & 축하 이벤트',
+          desc: '완등 체크 시 날짜 확인을 거쳐 실수 없이 등록되고, 10산 단위 마일스톤 및 100대·100+ 완전 정복 시 특별 축하 이벤트가 나타납니다. 재방문 날짜도 여러 번 추가할 수 있어요.',
+          updatedIn: '2026.12.2'
         },
         {
           icon: '📸',
-          title: '5. 인증샷 앨범 & 모두의 산행 한줄팁',
-          desc: '산 상세창에서 공개/비공개 인증샷을 올리고, 주차·코스 한줄팁을 남길 수 있습니다. 유튜브 쇼츠·영상 링크를 넣으면 바로 이동 버튼이 생깁니다.',
-          updatedIn: '2026.12.1'
+          title: '5. 인증샷 미리보기 등록 & 한줄팁',
+          desc: '사진을 고른 뒤 미리보기·공개여부를 확인해 업로드할 수 있고, 한줄팁에 유튜브 쇼츠·영상 링크를 넣으면 바로 이동 버튼이 생깁니다.',
+          updatedIn: '2026.12.2'
         },
         {
           icon: '🍽️',
