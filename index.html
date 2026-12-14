@@ -651,6 +651,19 @@
           <p id="modalBestTimeDetail" class="text-sm text-emerald-950/90 leading-relaxed"></p>
         </div>
 
+        <!-- 7-Day Mountain Weather Forecast (Open-Meteo) -->
+        <div id="mountainWeatherBox" class="rounded-xl border border-sky-200/80 bg-sky-50/40 p-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center gap-1.5">
+              <span class="text-sm">🌤️</span>
+              <h3 class="text-xs font-bold text-sky-950">7일간 산행 예상 날씨</h3>
+              <span id="weatherElevationBadge" class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold"></span>
+            </div>
+            <span class="text-[11px] text-stone-400">오늘부터 7일 · 정상 고도 기준</span>
+          </div>
+          <div id="mountainWeatherGrid" class="flex gap-2 overflow-x-auto pb-1"></div>
+        </div>
+
         <!-- Personal Log Form -->
         <div class="rounded-xl border border-stone-200 p-4 bg-stone-50/70">
           <div class="flex items-center justify-between mb-3">
@@ -3299,12 +3312,132 @@
       }
     }
 
+    const mountainWeatherCache = new Map();
+
+    function getWeatherMeta(code) {
+      const c = Number(code);
+      if (c === 0) return { icon: '☀️', label: '맑음' };
+      if (c === 1) return { icon: '🌤️', label: '대체로 맑음' };
+      if (c === 2) return { icon: '⛅', label: '구름 조금' };
+      if (c === 3) return { icon: '☁️', label: '흐림' };
+      if (c === 45 || c === 48) return { icon: '🌫️', label: '안개' };
+      if ([51, 53, 55, 56, 57].includes(c)) return { icon: '🌦️', label: '이슬비' };
+      if ([61, 63, 65, 66, 67].includes(c)) return { icon: '🌧️', label: '비' };
+      if ([71, 73, 75, 77].includes(c)) return { icon: '🌨️', label: '눈' };
+      if ([80, 81, 82].includes(c)) return { icon: '🌦️', label: '소나기' };
+      if (c === 85 || c === 86) return { icon: '🌨️', label: '눈보라' };
+      if ([95, 96, 99].includes(c)) return { icon: '⛈️', label: '뇌우' };
+      return { icon: '🌡️', label: '흐림' };
+    }
+
+    function renderMountainWeatherCards(daily, mountainId) {
+      const grid = document.getElementById('mountainWeatherGrid');
+      if (!grid || state.selectedMountainId !== mountainId) return;
+
+      const times = daily?.time || [];
+      const codes = daily?.weather_code || [];
+      const maxTemps = daily?.temperature_2m_max || [];
+      const minTemps = daily?.temperature_2m_min || [];
+      const rainProbs = daily?.precipitation_probability_max || [];
+      const winds = daily?.wind_speed_10m_max || [];
+
+      if (times.length === 0) {
+        grid.innerHTML = '<div class="text-xs text-stone-500 py-2">표시할 날씨 예보가 없습니다.</div>';
+        return;
+      }
+
+      const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
+      grid.innerHTML = times.map((dateStr, idx) => {
+        const dt = new Date(`${dateStr}T00:00:00+09:00`);
+        const dow = Number.isNaN(dt.getTime()) ? '' : dayNames[dt.getDay()];
+        const [, mm, dd] = dateStr.split('-');
+        const dateLabel = idx === 0 ? `오늘 (${dow})` : `${Number(mm)}/${Number(dd)} (${dow})`;
+        const meta = getWeatherMeta(codes[idx]);
+        const tMax = maxTemps[idx] != null ? Math.round(maxTemps[idx]) : '-';
+        const tMin = minTemps[idx] != null ? Math.round(minTemps[idx]) : '-';
+        const rain = rainProbs[idx] != null ? Math.round(rainProbs[idx]) : 0;
+        const wind = winds[idx] != null ? Math.round(winds[idx]) : 0;
+
+        const isToday = idx === 0;
+        const rainClass = rain >= 50 ? 'text-sky-700 font-bold' : 'text-stone-500';
+        const windClass = wind >= 10 ? 'text-amber-700 font-bold' : 'text-stone-500';
+
+        return `
+          <div class="min-w-[84px] flex-1 rounded-xl border ${isToday ? 'border-sky-400 bg-white shadow-sm' : 'border-stone-200/80 bg-white/90'} px-2 py-2.5 text-center flex flex-col items-center justify-between gap-1">
+            <span class="text-[11px] font-bold ${isToday ? 'text-sky-800' : 'text-stone-600'} whitespace-nowrap">${escapeHtml(dateLabel)}</span>
+            <span class="text-xl leading-none my-0.5" title="${escapeHtml(meta.label)}">${meta.icon}</span>
+            <span class="text-[10px] font-semibold text-stone-600 whitespace-nowrap">${escapeHtml(meta.label)}</span>
+            <div class="text-xs font-extrabold whitespace-nowrap">
+              <span class="text-rose-600">${tMax}°</span>
+              <span class="text-stone-300 font-normal mx-0.5">/</span>
+              <span class="text-sky-700">${tMin}°</span>
+            </div>
+            <div class="flex items-center justify-center gap-1.5 text-[10px] whitespace-nowrap mt-0.5">
+              <span class="${rainClass}" title="강수확률">💧${rain}%</span>
+              <span class="${windClass}" title="최대풍속">💨${wind}m/s</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function loadMountainWeather(id, forceRefresh = false) {
+      const m = ALL_MOUNTAINS.find(x => x.id === id);
+      const grid = document.getElementById('mountainWeatherGrid');
+      const elevBadge = document.getElementById('weatherElevationBadge');
+      if (!m || !grid) return;
+
+      const lat = Number(m.lat);
+      const lng = Number(m.lng);
+      const height = Number(m.height);
+      if (elevBadge) {
+        elevBadge.textContent = height > 0 ? `해발 ${height}m` : '지표면 기준';
+      }
+
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        grid.innerHTML = '<div class="text-xs text-stone-500 py-2">좌표 정보가 없어 날씨를 조회할 수 없습니다.</div>';
+        return;
+      }
+
+      const cacheKey = `${m.id}_${lat.toFixed(3)}_${lng.toFixed(3)}`;
+      const cached = mountainWeatherCache.get(cacheKey);
+      if (!forceRefresh && cached && (Date.now() - cached.ts < 30 * 60 * 1000)) {
+        renderMountainWeatherCards(cached.daily, m.id);
+        return;
+      }
+
+      grid.innerHTML = '<div class="text-xs text-stone-500 py-3 px-1">7일간 산행 날씨를 불러오는 중...</div>';
+
+      try {
+        const elevParam = height > 0 ? `&elevation=${Math.round(height)}` : '';
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}${elevParam}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&wind_speed_unit=ms&timezone=Asia%2FSeoul&forecast_days=7`;
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        if (!data?.daily) throw new Error('No daily weather data');
+
+        mountainWeatherCache.set(cacheKey, { ts: Date.now(), daily: data.daily });
+        renderMountainWeatherCards(data.daily, m.id);
+      } catch (err) {
+        if (state.selectedMountainId !== m.id) return;
+        grid.innerHTML = `
+          <div class="w-full flex items-center justify-between gap-2 py-2 px-1">
+            <span class="text-xs text-rose-600">날씨 정보를 불러오지 못했습니다.</span>
+            <button type="button" id="retryWeatherBtn" class="px-2.5 py-1 rounded-lg bg-white border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-100 transition">다시 시도</button>
+          </div>
+        `;
+        const retryBtn = document.getElementById('retryWeatherBtn');
+        if (retryBtn) retryBtn.addEventListener('click', () => loadMountainWeather(m.id, true));
+      }
+    }
+
     function openDetailModal(id) {
       state.selectedMountainId = id;
       populateDetailModal(id);
       updatePhotoUploadUI();
       document.getElementById('detailModal').classList.remove('hidden');
       document.body.style.overflow = 'hidden';
+      loadMountainWeather(id);
       loadMountainPhotos(id);
       loadMountainPublicNotes(id);
     }
@@ -4391,12 +4524,12 @@
     // App Guide & Auto-Update Notice (Single Source of Truth)
     // ===========================
     const APP_GUIDE_CONFIG = {
-      version: '2026.12.3',
+      version: '2026.12.4',
       whatsNew: [
         {
-          icon: '🎉',
-          title: '완등 등록 확인 창 & 단계별 축하 이벤트',
-          desc: '체크 시 날짜 확인 후 등록되며, 완등 축하 화면이 떴다가 자동으로 사라집니다. 10·20·30…90산 마일스톤과 100대(100/100)·100+(114/114) 완전 정복 시 더욱 화려한 이벤트가 열립니다!'
+          icon: '🌤️',
+          title: '산마다 오늘부터 7일간 예상 날씨 예보 추가',
+          desc: '산 상세 창을 열면 해당 산 정상 고도를 반영한 오늘~7일 뒤 최저·최고 기온, 날씨, 강수확률, 풍속을 바로 확인할 수 있습니다.'
         },
         {
           icon: '📷',
@@ -4435,8 +4568,9 @@
         },
         {
           icon: '🍽️',
-          title: '6. 산행 편의 바로가기 & 야간 모드',
-          desc: '상세창에서 정상석 검색, 주변 맛집, 전통시장, 안내산악회, 네이버 길찾기를 원클릭으로 열 수 있고, 상단 [🌙 야간] 버튼으로 다크 모드를 전환할 수 있습니다.'
+          title: '6. 7일 예상 날씨 & 산행 편의 바로가기',
+          desc: '상세창에서 해당 산 고도 기준 7일 예상 날씨를 확인하고, 정상석 검색·주변 맛집·전통시장·안내산악회·네이버 길찾기와 상단 [🌙 야간] 모드를 이용할 수 있습니다.',
+          updatedIn: '2026.12.4'
         }
       ]
     };
