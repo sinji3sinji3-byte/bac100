@@ -718,27 +718,23 @@
                 <button id="photoVisPublicBtn" type="button" class="px-2.5 py-1 rounded-md text-stone-600 hover:text-stone-900 transition">🌍 공개 (모두 보기)</button>
               </div>
               <label for="photoUploadInput" id="photoUploadLabel" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold shadow-sm transition">
-                <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>사진 고르기
+                <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>사진 고르기 (여러 장)
               </label>
-              <input id="photoUploadInput" type="file" accept="image/*" class="hidden" />
+              <input id="photoUploadInput" type="file" accept="image/*" multiple class="hidden" />
             </div>
             <p id="photoVisHint" class="text-[11px] text-indigo-700">🔒 비공개 선택 시 내 비밀번호로 암호화되어 Google Drive 관리자도 열람할 수 없습니다.</p>
 
-            <!-- Pending Photo Preview (Confirm before uploading) -->
+            <!-- Pending Multi-Photo Preview (Confirm before uploading) -->
             <div id="photoPreviewBox" class="hidden rounded-xl border-2 border-dashed border-emerald-400 bg-emerald-50/70 p-3 space-y-2.5">
-              <div class="flex flex-col sm:flex-row items-center gap-3">
-                <img id="photoPreviewImg" src="" alt="선택한 인증샷 미리보기" class="w-full sm:w-32 h-28 object-cover rounded-lg border border-stone-200 bg-white shadow-sm" />
-                <div class="flex-1 w-full space-y-2">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-extrabold text-emerald-950">업로드 전 미리보기</span>
-                    <span id="photoPreviewName" class="text-[11px] text-stone-500 truncate max-w-[160px]"></span>
-                  </div>
-                  <p class="text-[11px] text-stone-600">위 [비공개 / 공개] 설정을 확인한 뒤 업로드 확인을 눌러 주세요.</p>
-                  <div class="flex items-center gap-2">
-                    <button id="cancelPendingPhotoBtn" type="button" class="px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 text-xs font-bold text-stone-700 transition">취소</button>
-                    <button id="confirmPendingPhotoBtn" type="button" class="flex-1 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-extrabold shadow-sm transition">⬆️ 이 사진 업로드 확인</button>
-                  </div>
-                </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-emerald-950">업로드 전 미리보기 (<span id="photoPreviewCount">0</span>장 · 최대 6장)</span>
+                <span class="text-[11px] text-stone-500">✕ 버튼으로 개별 제외 가능</span>
+              </div>
+              <div id="photoPreviewGrid" class="grid grid-cols-3 sm:grid-cols-4 gap-2"></div>
+              <p class="text-[11px] text-stone-600">위 [비공개 / 공개] 설정을 확인한 뒤 업로드 확인을 눌러 주세요.</p>
+              <div class="flex items-center gap-2">
+                <button id="cancelPendingPhotoBtn" type="button" class="px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 text-xs font-bold text-stone-700 transition">전체 취소</button>
+                <button id="confirmPendingPhotoBtn" type="button" class="flex-1 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-extrabold shadow-sm transition">⬆️ 선택한 사진 업로드 확인</button>
               </div>
             </div>
           </div>
@@ -3313,12 +3309,50 @@
       loadMountainPublicNotes(id);
     }
 
-    let pendingPhotoDataUrl = '';
+    let pendingPhotos = [];
+
+    function renderPendingPhotoPreview() {
+      const box = document.getElementById('photoPreviewBox');
+      const grid = document.getElementById('photoPreviewGrid');
+      const cntEl = document.getElementById('photoPreviewCount');
+      const confirmBtn = document.getElementById('confirmPendingPhotoBtn');
+      if (!box || !grid) return;
+
+      if (pendingPhotos.length === 0) {
+        box.classList.add('hidden');
+        grid.innerHTML = '';
+        if (cntEl) cntEl.textContent = '0';
+        return;
+      }
+
+      if (cntEl) cntEl.textContent = String(pendingPhotos.length);
+      if (confirmBtn && !confirmBtn.disabled) {
+        confirmBtn.textContent = `⬆️ ${pendingPhotos.length}장 업로드 확인`;
+      }
+
+      grid.innerHTML = pendingPhotos.map((item, idx) => `
+        <div class="relative rounded-lg overflow-hidden border border-stone-200 bg-white shadow-sm aspect-square">
+          <img src="${item.dataUrl}" alt="${escapeHtml(item.name)}" class="w-full h-full object-cover" />
+          <button type="button" data-remove-idx="${idx}" title="제외" class="remove-pending-photo-btn absolute top-1 right-1 w-5 h-5 rounded-full bg-stone-900/75 hover:bg-rose-600 text-white text-[11px] font-bold flex items-center justify-center transition">✕</button>
+        </div>
+      `).join('');
+
+      grid.querySelectorAll('.remove-pending-photo-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.removeIdx);
+          if (!Number.isNaN(i)) {
+            pendingPhotos.splice(i, 1);
+            renderPendingPhotoPreview();
+          }
+        });
+      });
+
+      box.classList.remove('hidden');
+    }
 
     function resetPendingPhotoPreview() {
-      pendingPhotoDataUrl = '';
-      const box = document.getElementById('photoPreviewBox');
-      if (box) box.classList.add('hidden');
+      pendingPhotos = [];
+      renderPendingPhotoPreview();
     }
 
     function closeDetailModal() {
@@ -4181,20 +4215,34 @@
         if (e.target.id === 'photoLightboxModal') closePhotoLightbox();
       });
       document.getElementById('photoUploadInput').addEventListener('change', async (e) => {
-        const file = e.target.files && e.target.files[0];
+        const files = e.target.files ? Array.from(e.target.files) : [];
         e.target.value = '';
-        if (!file || !state.selectedMountainId || !state.currentUser || !state.activePassword) return;
+        if (files.length === 0 || !state.selectedMountainId || !state.currentUser || !state.activePassword) return;
+
+        const MAX_BATCH = 6;
+        const remain = MAX_BATCH - pendingPhotos.length;
+        if (remain <= 0) {
+          showToast(`한 번에 최대 ${MAX_BATCH}장까지 올릴 수 있어요.`);
+          return;
+        }
+        const toProcess = files.slice(0, remain);
+        if (files.length > remain) {
+          showToast(`최대 ${MAX_BATCH}장까지만 선택되어 ${toProcess.length}장만 추가합니다.`);
+        }
+
         const label = document.getElementById('photoUploadLabel');
         const origHtml = label.innerHTML;
-        label.textContent = '사진 준비 중...';
+        label.textContent = `사진 준비 중 (${toProcess.length}장)...`;
         try {
-          const dataUrl = await compressImageFile(file, 720, 0.72);
-          pendingPhotoDataUrl = dataUrl;
-          document.getElementById('photoPreviewImg').src = dataUrl;
-          document.getElementById('photoPreviewName').textContent = file.name || 'summit_photo.jpg';
-          document.getElementById('photoPreviewBox').classList.remove('hidden');
+          for (let i = 0; i < toProcess.length; i++) {
+            const f = toProcess[i];
+            const dataUrl = await compressImageFile(f, 720, 0.72);
+            pendingPhotos.push({ dataUrl, name: f.name || `photo_${i + 1}.jpg` });
+          }
+          renderPendingPhotoPreview();
         } catch (err) {
-          showToast('사진을 불러오지 못했습니다. 다른 사진을 선택해 주세요.');
+          showToast('일부 사진을 불러오지 못했습니다. 다시 선택해 주세요.');
+          renderPendingPhotoPreview();
         } finally {
           label.innerHTML = origHtml;
           if (window.lucide) lucide.createIcons();
@@ -4206,34 +4254,66 @@
       });
 
       document.getElementById('confirmPendingPhotoBtn').addEventListener('click', async () => {
-        if (!pendingPhotoDataUrl || !state.selectedMountainId || !state.currentUser || !state.activePassword) return;
+        if (pendingPhotos.length === 0 || !state.selectedMountainId || !state.currentUser || !state.activePassword) return;
         const btn = document.getElementById('confirmPendingPhotoBtn');
-        const origText = btn.textContent;
+        const cancelBtn = document.getElementById('cancelPendingPhotoBtn');
+        const total = pendingPhotos.length;
+        const isPub = state.photoUploadPublic;
         btn.disabled = true;
-        btn.textContent = state.photoUploadPublic ? '업로드 중...' : '암호화 업로드 중...';
+        if (cancelBtn) cancelBtn.disabled = true;
+
+        let successCount = 0;
+        const failedItems = [];
         try {
-          let payload = pendingPhotoDataUrl;
-          if (!state.photoUploadPublic) {
-            const enc = await encryptPayload({ dataUrl: pendingPhotoDataUrl }, state.activePassword);
-            payload = JSON.stringify(enc);
+          for (let i = 0; i < total; i++) {
+            const item = pendingPhotos[i];
+            btn.textContent = isPub
+              ? `업로드 중... (${i + 1}/${total})`
+              : `암호화 업로드 중... (${i + 1}/${total})`;
+            try {
+              let payload = item.dataUrl;
+              if (!isPub) {
+                const enc = await encryptPayload({ dataUrl: item.dataUrl }, state.activePassword);
+                payload = JSON.stringify(enc);
+              }
+              const res = await cloudPostPhotoAction({
+                action: 'uploadPhoto',
+                email: state.currentUser.email,
+                ownerName: state.currentUser.name,
+                mountainId: state.selectedMountainId,
+                isPublic: isPub,
+                payload
+              });
+              if (!res || !res.ok) throw new Error((res && res.error) || '업로드 실패');
+              successCount++;
+            } catch (singleErr) {
+              failedItems.push(item);
+            }
           }
-          const res = await cloudPostPhotoAction({
-            action: 'uploadPhoto',
-            email: state.currentUser.email,
-            ownerName: state.currentUser.name,
-            mountainId: state.selectedMountainId,
-            isPublic: state.photoUploadPublic,
-            payload
-          });
-          if (!res.ok) throw new Error(res.error || '업로드 실패');
-          resetPendingPhotoPreview();
-          showToast(state.photoUploadPublic ? '🌍 공개 인증샷이 등록되었습니다!' : '🔒 비공개 인증샷이 암호화 저장되었습니다!');
-          loadMountainPhotos(state.selectedMountainId, true);
-        } catch (err) {
-          showToast('인증샷 업로드에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+
+          pendingPhotos = failedItems;
+          btn.disabled = false;
+          if (cancelBtn) cancelBtn.disabled = false;
+          renderPendingPhotoPreview();
+
+          if (successCount > 0) {
+            loadMountainPhotos(state.selectedMountainId, true);
+          }
+          if (failedItems.length === 0) {
+            showToast(isPub
+              ? `🌍 공개 인증샷 ${successCount}장이 등록되었습니다!`
+              : `🔒 비공개 인증샷 ${successCount}장이 암호화 저장되었습니다!`);
+          } else if (successCount > 0) {
+            showToast(`${successCount}장 등록 완료, ${failedItems.length}장 실패 (다시 확인을 눌러 재시도하세요)`);
+          } else {
+            showToast('인증샷 업로드에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+          }
         } finally {
           btn.disabled = false;
-          btn.textContent = origText;
+          if (cancelBtn) cancelBtn.disabled = false;
+          if (pendingPhotos.length > 0) {
+            btn.textContent = `⬆️ ${pendingPhotos.length}장 업로드 확인`;
+          }
         }
       });
 
@@ -4311,7 +4391,7 @@
     // App Guide & Auto-Update Notice (Single Source of Truth)
     // ===========================
     const APP_GUIDE_CONFIG = {
-      version: '2026.12.2',
+      version: '2026.12.3',
       whatsNew: [
         {
           icon: '🎉',
@@ -4320,8 +4400,8 @@
         },
         {
           icon: '📷',
-          title: '인증샷 미리보기 후 확인 업로드',
-          desc: '사진을 고르면 바로 올라가지 않고, 미리보기와 공개/비공개 설정을 확인한 뒤 [이 사진 업로드 확인]을 눌러야 등록됩니다.'
+          title: '인증샷 여러 장 한 번에 선택 & 미리보기 업로드',
+          desc: '최대 6장까지 한 번에 골라 썸네일 미리보기와 공개/비공개 설정을 확인한 뒤 [N장 업로드 확인] 버튼으로 일괄 등록할 수 있습니다.'
         }
       ],
       guideSections: [
@@ -4349,9 +4429,9 @@
         },
         {
           icon: '📸',
-          title: '5. 인증샷 미리보기 등록 & 한줄팁',
-          desc: '사진을 고른 뒤 미리보기·공개여부를 확인해 업로드할 수 있고, 한줄팁에 유튜브 쇼츠·영상 링크를 넣으면 바로 이동 버튼이 생깁니다.',
-          updatedIn: '2026.12.2'
+          title: '5. 인증샷 여러 장 미리보기 등록 & 한줄팁',
+          desc: '최대 6장까지 한 번에 골라 미리보기·공개여부를 확인해 일괄 업로드할 수 있고, 한줄팁에 유튜브 쇼츠·영상 링크를 넣으면 바로 이동 버튼이 생깁니다.',
+          updatedIn: '2026.12.3'
         },
         {
           icon: '🍽️',
