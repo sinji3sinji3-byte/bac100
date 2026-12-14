@@ -461,6 +461,13 @@
             <option value="가을">🍁 가을 추천</option>
             <option value="겨울">❄️ 겨울 추천</option>
           </select>
+
+          <select id="terrainSelect" aria-label="산 지형 구분" class="px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-xs font-medium text-stone-700 outline-none focus:border-emerald-600">
+            <option value="전체">지형 전체</option>
+            <option value="dirt">🌿 흙길 (육산)</option>
+            <option value="mixed">⛰️ 혼합 (흙+바위)</option>
+            <option value="rock">🪨 돌산 (암릉)</option>
+          </select>
         </div>
       </div>
 
@@ -530,6 +537,7 @@
             <span id="modalRegionBadge" class="px-2 py-0.5 rounded-md bg-white/15 text-[11px] font-semibold">수도권</span>
             <span id="modalHeightBadge" class="px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-200 text-[11px] font-semibold">837m</span>
             <span id="modalDiffBadge" class="px-2 py-0.5 rounded-md bg-white/15 text-[11px] font-semibold">난이도 중</span>
+            <span id="modalTerrainBadge" class="px-2 py-0.5 rounded-md bg-white/15 text-[11px] font-semibold">🌿 흙길 (육산)</span>
           </div>
           <h2 id="modalTitle" class="text-xl sm:text-2xl font-extrabold">북한산</h2>
           <p id="modalSubtitle" class="text-xs sm:text-sm text-emerald-100/90 mt-0.5">인증지: 백운대 · 서울/경기 고양</p>
@@ -1309,6 +1317,51 @@
 
     let CUSTOM_MOUNTAINS = [];
     let ALL_MOUNTAINS = [...RAW_BAC100, ...RAW_NEARBY];
+    // 3-tier terrain classification for all 214 built-in mountains ('dirt' | 'mixed' | 'rock')
+    const ROCK_IDS = new Set([
+      2, 3, 4, 5, 9, 14, 15, 16, 17, 18, 19, 21, 24, 31, 38, 41, 42, 43, 44, 45, 49, 51, 53, 55, 56, 58, 61, 65, 66, 73, 78, 79, 83, 94, 95, 96, 97, 99, 100,
+      103, 107, 108, 114, 125, 131, 136, 137, 139, 140, 141, 143, 151, 155, 161, 162, 164, 170, 173, 175, 176, 178, 182, 183, 184, 190, 192, 194, 206, 209, 214
+    ]);
+    const DIRT_IDS = new Set([
+      1, 7, 10, 11, 12, 26, 27, 29, 30, 34, 35, 36, 37, 39, 40, 46, 52, 60, 67, 68, 70, 71, 72, 75, 76, 80, 85, 86, 87, 88, 89, 92, 93,
+      101, 102, 105, 106, 109, 110, 112, 113, 117, 118, 119, 120, 121, 122, 123, 124, 126, 127, 128, 129, 130, 132, 133, 134, 135, 138, 144, 145, 146, 147, 150, 152, 154, 156, 157, 158, 159, 160, 163, 165, 166, 168, 169, 171, 172, 174, 181, 185, 186, 187, 189, 191, 197, 198, 200, 202, 203, 204, 205, 207, 208, 210, 212, 213
+    ]);
+
+    function getMountainTerrain(m) {
+      if (!m) return 'mixed';
+      if (m.terrain === 'dirt' || m.terrain === 'rock' || m.terrain === 'mixed') return m.terrain;
+      if (ROCK_IDS.has(m.id)) return 'rock';
+      if (DIRT_IDS.has(m.id)) return 'dirt';
+      if (m.id <= 214) return 'mixed';
+      // Custom mountains: infer from description keywords
+      const blob = `${m.general || ''} ${m.easiest || ''} ${m.certOnly || ''} ${m.bestTime || ''}`;
+      if (/암릉|바위|돌산|암봉|칼바위|기암|너덜|화강암/.test(blob)) return 'rock';
+      if (/육산|흙길|임도|숲길|황톳길|억새|둘레길/.test(blob)) return 'dirt';
+      return 'mixed';
+    }
+
+    function getTerrainMeta(terrain) {
+      if (terrain === 'dirt') {
+        return {
+          shortLabel: '🌿 흙길',
+          fullLabel: '🌿 흙길 (육산)',
+          badgeClass: 'bg-lime-50 text-lime-800 border border-lime-200/90'
+        };
+      }
+      if (terrain === 'rock') {
+        return {
+          shortLabel: '🪨 돌산',
+          fullLabel: '🪨 돌산 (암릉)',
+          badgeClass: 'bg-stone-200/80 text-stone-800 border border-stone-300/90'
+        };
+      }
+      return {
+        shortLabel: '⛰️ 혼합',
+        fullLabel: '⛰️ 혼합 (흙+바위)',
+        badgeClass: 'bg-amber-50 text-amber-800 border border-amber-200/90'
+      };
+    }
+
     function syncAllMountains() {
       ALL_MOUNTAINS = [...RAW_BAC100, ...RAW_NEARBY, ...CUSTOM_MOUNTAINS];
       const cEl = document.getElementById('customTabCount');
@@ -1585,6 +1638,7 @@
       regionFilter: '전체',
       statusFilter: 'all',
       seasonFilter: '전체',
+      terrainFilter: '전체',
       quickFilter: 'none',
       sortBy: 'dateDesc',
       viewMode: 'grid',
@@ -1738,6 +1792,7 @@
         if (state.statusFilter === 'visited' && !m.isVisited) return false;
         if (state.statusFilter === 'unvisited' && m.isVisited) return false;
         if (state.seasonFilter !== '전체' && !m.seasons.includes(state.seasonFilter)) return false;
+        if (state.terrainFilter !== '전체' && getMountainTerrain(m) !== state.terrainFilter) return false;
         if (state.quickFilter === 'certEasy' && m.certMin > 120) return false;
         if (state.quickFilter === 'near' && (m.dist.isFlight || m.dist.km > 100)) return false;
         if (state.quickFilter === 'easy' && m.diff !== '하') return false;
@@ -2524,6 +2579,7 @@
                         : `<span class="text-[11px] font-bold ${m.isVisited ? 'text-emerald-800 bg-emerald-100' : 'text-amber-800 bg-amber-100'} px-1.5 py-0.5 rounded">100대 #${m.id}</span><span class="text-[11px] font-medium text-stone-600 bg-white/80 border border-stone-200 px-1.5 py-0.5 rounded">${m.region}</span>`)
                     }
                     <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded ${getDiffBadgeClass(m.diff)}">난이도 ${m.diff}</span>
+                    ${(() => { const tm = getTerrainMeta(getMountainTerrain(m)); return `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${tm.badgeClass}" title="${tm.fullLabel}">${tm.shortLabel}</span>`; })()}
                     ${m.certMin <= 120 ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200">⚡꿀인증</span>` : ''}
                   </div>
                   <h3 class="text-lg font-extrabold text-stone-900 flex items-baseline gap-1.5 truncate">
@@ -2640,7 +2696,7 @@
           </td>
           <td class="py-3 px-3">
             <div class="text-xs font-medium text-stone-700">${m.city}</div>
-            <div class="text-xs text-stone-500">${m.height}m · <span class="font-semibold">${m.diff}</span></div>
+            <div class="text-xs text-stone-500">${m.height}m · <span class="font-semibold">${m.diff}</span> · <span class="font-medium">${getTerrainMeta(getMountainTerrain(m)).shortLabel}</span></div>
           </td>
           <td class="py-3 px-3">
             <div class="font-bold text-stone-900">${m.dist.label}</div>
@@ -2826,6 +2882,7 @@
         state.regionFilter !== '전체' ||
         state.statusFilter !== 'all' ||
         state.seasonFilter !== '전체' ||
+        state.terrainFilter !== '전체' ||
         state.quickFilter !== 'none';
       document.getElementById('resetFiltersBtn').classList.toggle('hidden', !hasFilter);
       document.getElementById('clearSearchBtn').classList.toggle('hidden', state.searchQuery === '');
@@ -2903,6 +2960,8 @@
       document.getElementById('modalRegionBadge').textContent = m.region;
       document.getElementById('modalHeightBadge').textContent = `해발 ${m.height}m`;
       document.getElementById('modalDiffBadge').textContent = `난이도 ${m.diff}`;
+      const modalTerrainEl = document.getElementById('modalTerrainBadge');
+      if (modalTerrainEl) modalTerrainEl.textContent = getTerrainMeta(getMountainTerrain(m)).fullLabel;
       document.getElementById('modalTitle').textContent = (isNearby || m.category === 'custom') ? m.name : `${m.id}. ${m.name}`;
       document.getElementById('modalSubtitle').textContent = `인증지/정상: ${m.peak} · ${m.city}`;
 
@@ -3918,9 +3977,12 @@
       state.regionFilter = '전체';
       state.statusFilter = 'all';
       state.seasonFilter = '전체';
+      state.terrainFilter = '전체';
       state.quickFilter = 'none';
       document.getElementById('searchInput').value = '';
       document.getElementById('seasonSelect').value = '전체';
+      const terrainSel = document.getElementById('terrainSelect');
+      if (terrainSel) terrainSel.value = '전체';
       renderAll();
     }
 
@@ -3987,6 +4049,13 @@
         state.seasonFilter = e.target.value;
         renderAll();
       });
+      const terrainSelectEl = document.getElementById('terrainSelect');
+      if (terrainSelectEl) {
+        terrainSelectEl.addEventListener('change', (e) => {
+          state.terrainFilter = e.target.value;
+          renderAll();
+        });
+      }
 
       // Status Pills
       document.querySelectorAll('.status-pill').forEach(btn => {
@@ -4665,8 +4734,13 @@
     // App Guide & Auto-Update Notice (Single Source of Truth)
     // ===========================
     const APP_GUIDE_CONFIG = {
-      version: '2026.12.5',
+      version: '2026.12.6',
       whatsNew: [
+        {
+          icon: '🌿',
+          title: '산 지형 3단계 구분 (흙길·혼합·돌산) & 지형 필터 추가',
+          desc: '모든 산을 🌿 흙길(육산) · ⛰️ 혼합(흙+바위) · 🪨 돌산(암릉)으로 구분해 카드·표·상세 창에 표시하고, 상단 [지형 전체] 필터로 원하는 산만 골라볼 수 있습니다.'
+        },
         {
           icon: '🌤️',
           title: '산마다 7일 예보 + 오늘·내일 1시간 단위 날씨 추가',
