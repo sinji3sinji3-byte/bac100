@@ -7,8 +7,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=hybiwnvjmt"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -44,14 +43,24 @@
     .modal-backdrop {
       backdrop-filter: blur(4px);
     }
-    .leaflet-popup-content-wrapper {
+    .naver-mtn-popup {
+      background: #ffffff;
+      color: #1C2420;
       border-radius: 14px;
-      box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.22);
-    }
-    .leaflet-popup-content {
-      margin: 12px 14px;
+      padding: 12px 14px;
       font-family: 'Noto Sans KR', sans-serif;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+      border: 1px solid rgba(148, 163, 184, 0.3);
     }
+    body.dark-mode .naver-mtn-popup {
+      background: #162032;
+      color: #f8fafc;
+      border-color: #334155;
+    }
+    body.dark-mode .naver-mtn-popup .nmp-title { color: #f8fafc !important; }
+    body.dark-mode .naver-mtn-popup .nmp-sub { color: #94a3b8 !important; }
+    body.dark-mode .naver-mtn-popup .nmp-dist { color: #6ee7b7 !important; }
+    body.dark-mode .naver-mtn-popup .nmp-desc { color: #cbd5e1 !important; }
     /* Dark Mode Overrides */
     body.dark-mode {
       background-color: #0b1120 !important;
@@ -256,13 +265,8 @@
     body.dark-mode table tbody tr:hover {
       background-color: #243247 !important;
     }
-    body.dark-mode .leaflet-tile-pane {
-      filter: brightness(0.84) contrast(1.06);
-    }
-    body.dark-mode .leaflet-popup-content-wrapper,
-    body.dark-mode .leaflet-popup-tip {
-      background-color: #162032 !important;
-      color: #f8fafc !important;
+    body.dark-mode #mountainMap {
+      filter: brightness(0.92) contrast(1.04);
     }
     body.dark-mode #openAccountModalBtn {
       background-color: #1e293b !important;
@@ -435,8 +439,13 @@
           <span class="inline-flex items-center gap-1 text-stone-600"><span class="w-2.5 h-2.5 rounded-full bg-violet-500 inline-block"></span>미완등 100+</span>
           <span class="inline-flex items-center gap-1 text-stone-600"><span class="w-2.5 h-2.5 rounded-full bg-slate-500 inline-block"></span>미완등 그 외</span>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <span id="mapSelectedBanner" class="hidden text-xs font-semibold text-emerald-900 bg-emerald-100/80 px-2.5 py-1 rounded-full"></span>
+          <div id="mapTypeGroup" class="inline-flex rounded-lg bg-stone-200/70 p-0.5 text-[11px] font-bold">
+            <button data-map-type="TERRAIN" type="button" class="map-type-btn px-2 py-1 rounded-md bg-white text-emerald-900 shadow-sm transition">지형</button>
+            <button data-map-type="NORMAL" type="button" class="map-type-btn px-2 py-1 rounded-md text-stone-600 hover:text-stone-900 transition">일반</button>
+            <button data-map-type="HYBRID" type="button" class="map-type-btn px-2 py-1 rounded-md text-stone-600 hover:text-stone-900 transition">위성</button>
+          </div>
           <button id="mapFitAllBtn" type="button" class="px-2.5 py-1 rounded-lg bg-white border border-stone-200 hover:border-emerald-600 text-xs font-semibold text-stone-700 transition">전체 보기</button>
           <button id="mapFocusOriginBtn" type="button" class="px-2.5 py-1 rounded-lg bg-white border border-stone-200 hover:border-emerald-600 text-xs font-semibold text-stone-700 transition">출발지 주변</button>
         </div>
@@ -1887,50 +1896,109 @@
     }
 
     // ===========================
-    // 6. Interactive Leaflet Map (Keyless ArcGIS World_Topo_Map)
+    // 6. Interactive Naver Map (NAVER Cloud Platform Maps v3)
     // ===========================
     let mapInstance = null;
-    let markersLayer = null;
+    let mapMarkersList = [];
+    let mapInfoWindow = null;
     let originMarker = null;
     let routeLine = null;
     let markerById = {};
 
+    window.navermap_authFailure = function () {
+      const el = document.getElementById('mountainMap');
+      if (el) {
+        el.innerHTML = '<div class="h-full flex flex-col items-center justify-center text-center p-6 text-xs text-stone-500 gap-1.5"><strong class="text-sm text-rose-600">네이버 지도 인증에 실패했습니다</strong><span>네이버 클라우드 콘솔의 Web 서비스 URL에 현재 도메인(https://sinji3sinji3-byte.github.io)이 등록되어 있는지 확인해 주세요.</span></div>';
+      }
+    };
+
+    function setMapView(lat, lng, zoom) {
+      if (!mapInstance || typeof naver === 'undefined' || !naver.maps) return;
+      mapInstance.setCenter(new naver.maps.LatLng(lat, lng));
+      if (typeof zoom === 'number') mapInstance.setZoom(zoom);
+    }
+
+    function refreshMapSize() {
+      if (!mapInstance || typeof naver === 'undefined' || !naver.maps) return;
+      naver.maps.Event.trigger(mapInstance, 'resize');
+    }
+
+    function setNaverMapType(typeKey) {
+      if (!mapInstance || typeof naver === 'undefined' || !naver.maps) return;
+      const mapTypes = naver.maps.MapTypeId;
+      const target = mapTypes[typeKey] || mapTypes.TERRAIN;
+      mapInstance.setMapTypeId(target);
+      document.querySelectorAll('.map-type-btn').forEach(btn => {
+        const active = btn.dataset.mapType === typeKey;
+        btn.className = active
+          ? 'map-type-btn px-2 py-1 rounded-md bg-white text-emerald-900 shadow-sm transition'
+          : 'map-type-btn px-2 py-1 rounded-md text-stone-600 hover:text-stone-900 transition';
+      });
+    }
+
     function initMap() {
-      if (typeof L === 'undefined' || mapInstance) return;
-      mapInstance = L.map('mountainMap', {
-        center: [36.55, 127.75],
+      if (typeof naver === 'undefined' || !naver.maps || mapInstance) return;
+      mapInstance = new naver.maps.Map('mountainMap', {
+        center: new naver.maps.LatLng(36.55, 127.75),
         zoom: 7,
-        scrollWheelZoom: false
+        minZoom: 6,
+        maxZoom: 18,
+        mapTypeId: naver.maps.MapTypeId.TERRAIN,
+        zoomControl: true,
+        zoomControlOptions: {
+          position: naver.maps.Position.TOP_RIGHT,
+          style: naver.maps.ZoomControlStyle.SMALL
+        },
+        scrollWheel: false
       });
 
-      L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 17,
-        attribution: 'Tiles &copy; Esri'
-      }).addTo(mapInstance);
+      mapInfoWindow = new naver.maps.InfoWindow({
+        borderWidth: 0,
+        backgroundColor: 'transparent',
+        disableAnchor: true,
+        pixelOffset: new naver.maps.Point(0, -10)
+      });
 
-      markersLayer = L.layerGroup().addTo(mapInstance);
+      naver.maps.Event.addListener(mapInstance, 'click', () => {
+        if (mapInfoWindow) mapInfoWindow.close();
+      });
+
+      document.querySelectorAll('.map-type-btn').forEach(btn => {
+        btn.addEventListener('click', () => setNaverMapType(btn.dataset.mapType));
+      });
     }
 
     function drawOriginMarker() {
-      if (!mapInstance) return;
+      if (!mapInstance || typeof naver === 'undefined' || !naver.maps) return;
       if (originMarker) {
-        mapInstance.removeLayer(originMarker);
+        originMarker.setMap(null);
       }
-      const icon = L.divIcon({
-        className: 'custom-origin-pin',
-        html: `<div style="width:18px;height:18px;border-radius:9999px;background:#E11D48;border:3px solid #FFFFFF;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>`,
-        iconSize: [18, 18],
-        iconAnchor: [9, 9]
+      const pos = new naver.maps.LatLng(state.origin.lat, state.origin.lng);
+      originMarker = new naver.maps.Marker({
+        position: pos,
+        map: mapInstance,
+        zIndex: 1000,
+        icon: {
+          content: '<div style="width:18px;height:18px;border-radius:9999px;background:#E11D48;border:3px solid #FFFFFF;box-shadow:0 2px 8px rgba(0,0,0,0.45);cursor:pointer;"></div>',
+          anchor: new naver.maps.Point(9, 9)
+        }
       });
-      originMarker = L.marker([state.origin.lat, state.origin.lng], { icon, zIndexOffset: 1000 })
-        .addTo(mapInstance)
-        .bindPopup(`<div style="font-size:12px;"><strong>📍 출발지: ${state.origin.name}</strong><br/><span style="color:#64748B;">${state.origin.sub || ''}</span></div>`);
+      naver.maps.Event.addListener(originMarker, 'click', () => {
+        if (!mapInfoWindow) return;
+        mapInfoWindow.setContent(`
+          <div class="naver-mtn-popup" style="min-width:170px;">
+            <div class="nmp-title" style="font-size:12px;font-weight:800;">📍 출발지: ${escapeHtml(state.origin.name)}</div>
+            <div class="nmp-sub" style="font-size:11px;color:#64748B;margin-top:2px;">${escapeHtml(state.origin.sub || '')}</div>
+          </div>
+        `);
+        mapInfoWindow.open(mapInstance, originMarker);
+      });
     }
 
     function drawRouteLineTo(mountain) {
-      if (!mapInstance) return;
+      if (!mapInstance || typeof naver === 'undefined' || !naver.maps) return;
       if (routeLine) {
-        mapInstance.removeLayer(routeLine);
+        routeLine.setMap(null);
         routeLine = null;
       }
       if (!mountain) {
@@ -1938,15 +2006,17 @@
         return;
       }
       const dist = getDistanceInfo(mountain);
-      routeLine = L.polyline(
-        [[state.origin.lat, state.origin.lng], [mountain.lat, mountain.lng]],
-        {
-          color: mountain.category === 'bac100plus' ? '#7C3AED' : '#059669',
-          weight: 3,
-          dashArray: '7, 7',
-          opacity: 0.9
-        }
-      ).addTo(mapInstance);
+      routeLine = new naver.maps.Polyline({
+        map: mapInstance,
+        path: [
+          new naver.maps.LatLng(state.origin.lat, state.origin.lng),
+          new naver.maps.LatLng(mountain.lat, mountain.lng)
+        ],
+        strokeColor: mountain.category === 'custom' ? '#0891B2' : (mountain.category === 'bac100plus' ? '#7C3AED' : '#059669'),
+        strokeWeight: 3,
+        strokeStyle: 'shortdash',
+        strokeOpacity: 0.9
+      });
 
       const banner = document.getElementById('mapSelectedBanner');
       banner.textContent = `${state.origin.name} → ${mountain.name} (${dist.label} · ${dist.driveText})`;
@@ -1954,8 +2024,10 @@
     }
 
     function renderMapMarkers(list) {
-      if (!mapInstance || !markersLayer) return;
-      markersLayer.clearLayers();
+      if (!mapInstance || typeof naver === 'undefined' || !naver.maps) return;
+      if (mapInfoWindow) mapInfoWindow.close();
+      mapMarkersList.forEach(mk => mk.setMap(null));
+      mapMarkersList = [];
       markerById = {};
       drawOriginMarker();
 
@@ -1968,15 +2040,17 @@
         const fill = m.isVisited
           ? (isCustom ? '#0891B2' : (isPlus ? '#2563EB' : '#059669'))
           : (isCustom ? '#64748B' : (isPlus ? '#8B5CF6' : '#D97706'));
-        const radius = isCustom ? 7.5 : (isPlus ? 7 : 6.5);
+        const size = isCustom ? 15 : (isPlus ? 14 : 13);
+        const half = Math.round(size / 2);
 
-        const marker = L.circleMarker([lat, lng], {
-          radius,
-          fillColor: fill,
-          color: '#FFFFFF',
-          weight: 2,
-          opacity: 1,
-          fillOpacity: 0.94
+        const marker = new naver.maps.Marker({
+          position: new naver.maps.LatLng(lat, lng),
+          map: mapInstance,
+          zIndex: m.isVisited ? 200 : 100,
+          icon: {
+            content: `<div title="${escapeHtml(m.name)}" style="width:${size}px;height:${size}px;border-radius:9999px;background:${fill};border:2px solid #FFFFFF;box-shadow:0 1px 5px rgba(0,0,0,0.38);cursor:pointer;"></div>`,
+            anchor: new naver.maps.Point(half, half)
+          }
         });
 
         const badgeText = isCustom
@@ -1992,28 +2066,32 @@
           ? (isCustom ? '#0891B2' : (isPlus ? '#2563EB' : '#059669'))
           : '#64748B';
         const popupHtml = `
-          <div style="min-width:210px;max-width:250px;">
+          <div class="naver-mtn-popup" style="min-width:220px;max-width:260px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
               <span style="font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;${badgeStyle};">${badgeText}</span>
               <span style="font-size:11px;font-weight:700;color:${statusColor};">${statusText}</span>
             </div>
-            <div style="font-size:14px;font-weight:800;color:#1C2420;margin-bottom:2px;">${m.name} <span style="font-size:11px;font-weight:500;color:#64748B;">${m.peak} · ${m.height}m</span></div>
-            <div style="font-size:11px;color:#047857;font-weight:700;margin-bottom:4px;">🚗 ${state.origin.name}에서 ${m.dist.label} (${m.dist.driveText})</div>
-            <div style="font-size:11px;color:#4B5563;margin-bottom:8px;line-height:1.4;">⚡ <strong>인증 꿀코스:</strong> ${m.shortDuration}<br/>${m.certOnly.slice(0, 62)}${m.certOnly.length > 62 ? '...' : ''}</div>
+            <div class="nmp-title" style="font-size:14px;font-weight:800;color:#1C2420;margin-bottom:2px;">${escapeHtml(m.name)} <span class="nmp-sub" style="font-size:11px;font-weight:500;color:#64748B;">${escapeHtml(m.peak)} · ${m.height}m</span></div>
+            <div class="nmp-dist" style="font-size:11px;color:#047857;font-weight:700;margin-bottom:4px;">🚗 ${escapeHtml(state.origin.name)}에서 ${escapeHtml(m.dist.label)} (${escapeHtml(m.dist.driveText)})</div>
+            <div class="nmp-desc" style="font-size:11px;color:#4B5563;margin-bottom:8px;line-height:1.4;">⚡ <strong>인증 꿀코스:</strong> ${escapeHtml(m.shortDuration)}<br/>${escapeHtml(m.certOnly.slice(0, 62))}${m.certOnly.length > 62 ? '...' : ''}</div>
             <div style="display:flex;gap:6px;">
-              <button type="button" onclick="window.__openModalFromMap(${m.id})" style="flex:1;padding:5px 8px;border-radius:8px;background:#1B4332;color:#fff;font-size:11px;font-weight:700;border:none;cursor:pointer;">상세/코스 보기</button>
-              <button type="button" onclick="window.__toggleFromMap(${m.id})" style="padding:5px 8px;border-radius:8px;background:#F1F5F9;color:#1E293B;font-size:11px;font-weight:700;border:1px solid #CBD5E1;cursor:pointer;">${m.isVisited ? '해제' : '체크'}</button>
+              <button type="button" onclick="window.__openModalFromMap(${m.id})" style="flex:1;padding:6px 8px;border-radius:8px;background:#1B4332;color:#fff;font-size:11px;font-weight:700;border:none;cursor:pointer;">상세/코스 보기</button>
+              <button type="button" onclick="window.__toggleFromMap(${m.id})" style="padding:6px 10px;border-radius:8px;background:#F1F5F9;color:#1E293B;font-size:11px;font-weight:700;border:1px solid #CBD5E1;cursor:pointer;">${m.isVisited ? '해제' : '체크'}</button>
             </div>
           </div>
         `;
 
-        marker.bindPopup(popupHtml);
-        marker.on('click', () => {
+        naver.maps.Event.addListener(marker, 'click', () => {
           state.mapFocusedId = m.id;
           drawRouteLineTo(m);
+          if (mapInfoWindow) {
+            mapInfoWindow.setContent(popupHtml);
+            mapInfoWindow.open(mapInstance, marker);
+          }
         });
-        marker.addTo(markersLayer);
-        markerById[m.id] = marker;
+
+        mapMarkersList.push(marker);
+        markerById[m.id] = { marker, popupHtml };
       });
 
       if (state.mapFocusedId) {
@@ -2028,26 +2106,29 @@
 
     function focusMountainOnMap(id) {
       const m = ALL_MOUNTAINS.find(x => x.id === id);
-      if (!m || !mapInstance) return;
+      if (!m || !mapInstance || typeof naver === 'undefined' || !naver.maps) return;
 
       if (!state.mapOpen) {
         state.mapOpen = true;
         document.getElementById('mapPanel').classList.remove('hidden');
         document.getElementById('toggleMapLabel').textContent = '지도 접기';
-        setTimeout(() => mapInstance.invalidateSize(), 60);
+        setTimeout(() => refreshMapSize(), 80);
       }
 
       state.mapFocusedId = id;
       drawRouteLineTo(m);
 
-      const bounds = L.latLngBounds([
-        [state.origin.lat, state.origin.lng],
-        [m.lat, m.lng]
-      ]);
-      mapInstance.fitBounds(bounds, { padding: [55, 55], maxZoom: 12 });
+      const bounds = new naver.maps.LatLngBounds(
+        new naver.maps.LatLng(Math.min(state.origin.lat, m.lat), Math.min(state.origin.lng, m.lng)),
+        new naver.maps.LatLng(Math.max(state.origin.lat, m.lat), Math.max(state.origin.lng, m.lng))
+      );
+      mapInstance.fitBounds(bounds, { top: 55, right: 55, bottom: 55, left: 55 });
+      if (mapInstance.getZoom() > 12) mapInstance.setZoom(12);
 
-      if (markerById[id]) {
-        markerById[id].openPopup();
+      const entry = markerById[id];
+      if (entry && mapInfoWindow) {
+        mapInfoWindow.setContent(entry.popupHtml);
+        mapInfoWindow.open(mapInstance, entry.marker);
       }
       document.getElementById('mapPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
@@ -3792,7 +3873,7 @@
       closeOriginModal();
       renderAll();
       if (mapInstance) {
-        mapInstance.setView([lat, lng], 9);
+        setMapView(lat, lng, 9);
       }
       showToast(`출발지를 '${name}'(으)로 설정했습니다.`);
     }
@@ -4087,7 +4168,7 @@
           drawRouteLineTo(null);
           renderAll();
           if (mapInstance) {
-            mapInstance.setView([36.45, 127.75], 7);
+            setMapView(36.45, 127.75, 7);
           }
         });
       });
@@ -4098,7 +4179,7 @@
         document.getElementById('mapPanel').classList.toggle('hidden', !state.mapOpen);
         document.getElementById('toggleMapLabel').textContent = state.mapOpen ? '지도 접기' : '지도 펼치기';
         if (state.mapOpen && mapInstance) {
-          setTimeout(() => mapInstance.invalidateSize(), 60);
+          setTimeout(() => refreshMapSize(), 80);
         }
       });
 
@@ -4106,12 +4187,12 @@
         if (!mapInstance) return;
         state.mapFocusedId = null;
         drawRouteLineTo(null);
-        mapInstance.setView([36.45, 127.75], 7);
+        setMapView(36.45, 127.75, 7);
       });
 
       document.getElementById('mapFocusOriginBtn').addEventListener('click', () => {
         if (!mapInstance) return;
-        mapInstance.setView([state.origin.lat, state.origin.lng], 10);
+        setMapView(state.origin.lat, state.origin.lng, 10);
       });
 
       // Search
@@ -4942,8 +5023,13 @@
     // App Guide & Auto-Update Notice (Single Source of Truth)
     // ===========================
     const APP_GUIDE_CONFIG = {
-      version: '2026.12.7',
+      version: '2026.12.8',
       whatsNew: [
+        {
+          icon: '🗺️',
+          title: '네이버 지도 업그레이드 (지형도 · 일반 · 위성 전환)',
+          desc: '지도가 네이버 지도로 업그레이드되어 한글 지명과 등고선 지형도를 더 선명하게 볼 수 있으며, 상단에서 [지형 / 일반 / 위성] 모드를 바로 전환할 수 있습니다.'
+        },
         {
           icon: '✏️',
           title: '내가 등록한 [그 외 (동네산)] 수정·삭제 기능 추가',
