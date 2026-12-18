@@ -3105,11 +3105,33 @@
     }
 
     const wikiImageCache = {};
-    function extractFirstWikiThumb(data) {
+    function isValidMountainWikiThumb(src) {
+      if (!src) return false;
+      const lower = src.toLowerCase();
+      if (/\.svg(\.png)?(\?|$)/.test(lower)) return false;
+      if (/(flag_of|emblem|coat_of_arms|logo|symbol|locator|map_|_map\.|blank_map|stub|question_book|commons-logo)/.test(lower)) return false;
+      return true;
+    }
+
+    function extractMatchingWikiThumb(data, baseName) {
       const pages = (data && data.query && data.query.pages) ? Object.values(data.query.pages) : [];
+      const normBase = String(baseName || '').replace(/\s+/g, '');
+      // Prefer exact title match first, then title containing the mountain name
+      pages.sort((a, b) => {
+        const ta = String(a?.title || '').replace(/\s+/g, '');
+        const tb = String(b?.title || '').replace(/\s+/g, '');
+        const ea = ta === normBase ? 0 : (ta.startsWith(normBase) ? 1 : 2);
+        const eb = tb === normBase ? 0 : (tb.startsWith(normBase) ? 1 : 2);
+        return ea - eb;
+      });
       for (const page of pages) {
-        if (page && page.thumbnail && page.thumbnail.source) {
-          return page.thumbnail.source;
+        const title = String(page?.title || '').replace(/\s+/g, '');
+        if (!title || (normBase && !title.includes(normBase))) continue;
+        // Skip unrelated person/organization/episode pages
+        if (/(인물|정치인|대통령|드라마|영화|노래|앨범|역$|학교$|초등학교|중학교|고등학교)/.test(title)) continue;
+        const src = page?.thumbnail?.source || '';
+        if (isValidMountainWikiThumb(src)) {
+          return src;
         }
       }
       return '';
@@ -3142,14 +3164,14 @@
         const uniqueTitles = [...new Set(titleCandidates)].join('|');
         const url1 = `https://ko.wikipedia.org/w/api.php?origin=*&action=query&titles=${encodeURIComponent(uniqueTitles)}&redirects=1&prop=pageimages&pithumbsize=640&format=json`;
         const resp1 = await fetch(url1);
-        let thumb = resp1.ok ? extractFirstWikiThumb(await resp1.json()) : '';
+        let thumb = resp1.ok ? extractMatchingWikiThumb(await resp1.json(), baseName) : '';
 
-        // Fallback search for disambiguation titles (e.g., 청계산 (경기), 백운산 (광양))
+        // Fallback search for disambiguation titles (strictly requiring page title to contain mountain name)
         if (!thumb) {
-          const searchQ = regionHint ? `${baseName} ${regionHint}` : `${baseName} 산`;
-          const url2 = `https://ko.wikipedia.org/w/api.php?origin=*&action=query&generator=search&gsrsearch=${encodeURIComponent(searchQ)}&gsrlimit=4&prop=pageimages&pithumbsize=640&format=json`;
+          const searchQ = regionHint ? `intitle:${baseName} ${regionHint}` : `intitle:${baseName}`;
+          const url2 = `https://ko.wikipedia.org/w/api.php?origin=*&action=query&generator=search&gsrsearch=${encodeURIComponent(searchQ)}&gsrlimit=5&prop=pageimages&pithumbsize=640&format=json`;
           const resp2 = await fetch(url2);
-          thumb = resp2.ok ? extractFirstWikiThumb(await resp2.json()) : '';
+          thumb = resp2.ok ? extractMatchingWikiThumb(await resp2.json(), baseName) : '';
         }
 
         wikiImageCache[m.id] = thumb || null;
