@@ -743,7 +743,7 @@
           <p id="modalBestTimeDetail" class="text-sm text-emerald-950/90 leading-relaxed"></p>
         </div>
 
-        <!-- 7-Day + Today/Tomorrow Hourly Mountain Weather Forecast (Open-Meteo) -->
+        <!-- 7-Day + All-7-Day Hourly Mountain Weather Forecast (Open-Meteo) -->
         <div id="mountainWeatherBox" class="rounded-xl border border-sky-200/80 bg-sky-50/40 p-3.5">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
             <div class="flex items-center gap-1.5">
@@ -751,17 +751,14 @@
               <h3 class="text-xs font-bold text-sky-950">7일간 산행 예상 날씨</h3>
               <span id="weatherElevationBadge" class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold"></span>
             </div>
-            <span class="text-[11px] text-stone-400">정상 고도 기준 · 오늘/내일 클릭 시 1시간별</span>
+            <span class="text-[11px] text-stone-400">정상 고도 기준 · 원하는 날짜 클릭 시 1시간별</span>
           </div>
           <div id="mountainWeatherGrid" class="flex gap-2 overflow-x-auto pb-1"></div>
 
-          <!-- Hourly Forecast (Today & Tomorrow, 1-hour intervals) -->
+          <!-- Hourly Forecast (Any of the 7 Days, 1-hour intervals) -->
           <div id="mountainHourlySection" class="hidden mt-3 pt-3 border-t border-sky-200/70">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <div class="inline-flex rounded-lg bg-sky-100/80 p-0.5 text-[11px] font-bold">
-                <button id="hourlyTodayBtn" type="button" class="px-2.5 py-1 rounded-md bg-white text-sky-900 shadow-sm transition">오늘 시간별</button>
-                <button id="hourlyTomorrowBtn" type="button" class="px-2.5 py-1 rounded-md text-stone-600 hover:text-stone-900 transition">내일 시간별</button>
-              </div>
+              <span id="hourlySelectedDayLabel" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-600 text-white text-[11px] font-bold shadow-sm">🕒 오늘 시간별</span>
               <span id="hourlyRangeHint" class="text-[11px] text-stone-500">1시간 단위 · 좌우로 스크롤</span>
             </div>
             <div id="mountainHourlyGrid" class="flex gap-1.5 overflow-x-auto pb-1"></div>
@@ -3646,8 +3643,7 @@
     function renderHourlyWeather(dayIdx) {
       const section = document.getElementById('mountainHourlySection');
       const grid = document.getElementById('mountainHourlyGrid');
-      const todayBtn = document.getElementById('hourlyTodayBtn');
-      const tomorrowBtn = document.getElementById('hourlyTomorrowBtn');
+      const selectedLabelEl = document.getElementById('hourlySelectedDayLabel');
       const hintEl = document.getElementById('hourlyRangeHint');
       if (!section || !grid || !currentWeatherPayload) return;
 
@@ -3661,14 +3657,7 @@
 
       selectedHourlyDayIdx = dayIdx;
 
-      if (todayBtn && tomorrowBtn) {
-        const activeCls = 'px-2.5 py-1 rounded-md bg-white text-sky-900 shadow-sm transition';
-        const inactiveCls = 'px-2.5 py-1 rounded-md text-stone-600 hover:text-stone-900 transition';
-        todayBtn.className = dayIdx === 0 ? activeCls : inactiveCls;
-        tomorrowBtn.className = dayIdx === 1 ? activeCls : inactiveCls;
-      }
-
-      // Sync highlight ring on daily cards (today/tomorrow)
+      // Sync highlight ring on all 7 daily cards
       document.querySelectorAll('.daily-weather-card').forEach(card => {
         const idx = Number(card.dataset.dayIdx);
         if (idx === dayIdx) {
@@ -3677,6 +3666,18 @@
           card.classList.remove('ring-2', 'ring-sky-500');
         }
       });
+
+      const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
+      const dt = new Date(`${targetDate}T00:00:00+09:00`);
+      const dow = Number.isNaN(dt.getTime()) ? '' : dayNames[dt.getDay()];
+      const [, mm, dd] = targetDate.split('-');
+      const dayTitle = dayIdx === 0
+        ? `오늘 ${Number(mm)}/${Number(dd)} (${dow})`
+        : (dayIdx === 1 ? `내일 ${Number(mm)}/${Number(dd)} (${dow})` : `${Number(mm)}/${Number(dd)} (${dow})`);
+
+      if (selectedLabelEl) {
+        selectedLabelEl.textContent = `🕒 ${dayTitle} 시간별`;
+      }
 
       const nowKst = getNowKstDateAndHour();
       const items = [];
@@ -3697,10 +3698,9 @@
       }
 
       if (hintEl) {
-        const [, mm, dd] = targetDate.split('-');
         hintEl.textContent = dayIdx === 0
-          ? `오늘(${Number(mm)}/${Number(dd)}) 현재 시각~23시 · 1시간 단위`
-          : `내일(${Number(mm)}/${Number(dd)}) 00시~23시 · 1시간 단위`;
+          ? '현재 시각~23시 · 1시간 단위 (좌우 스크롤)'
+          : '00시~23시 · 1시간 단위 (좌우 스크롤)';
       }
 
       if (items.length === 0) {
@@ -3764,13 +3764,12 @@
         const rain = rainProbs[idx] != null ? Math.round(rainProbs[idx]) : 0;
         const wind = winds[idx] != null ? Math.round(winds[idx]) : 0;
 
-        const isHourlyClickable = idx === 0 || idx === 1;
         const rainClass = rain >= 50 ? 'text-sky-700 font-bold' : 'text-stone-500';
         const windClass = wind >= 10 ? 'text-amber-700 font-bold' : 'text-stone-500';
 
         return `
-          <div data-day-idx="${idx}" class="daily-weather-card min-w-[84px] flex-1 rounded-xl border ${isHourlyClickable ? 'cursor-pointer hover:border-sky-400 border-sky-200 bg-white' : 'border-stone-200/80 bg-white/90'} px-2 py-2.5 text-center flex flex-col items-center justify-between gap-1 transition">
-            <span class="text-[11px] font-bold ${isHourlyClickable ? 'text-sky-800' : 'text-stone-600'} whitespace-nowrap">${escapeHtml(dateLabel)}</span>
+          <div data-day-idx="${idx}" class="daily-weather-card min-w-[84px] flex-1 rounded-xl border cursor-pointer hover:border-sky-400 border-sky-200/80 bg-white px-2 py-2.5 text-center flex flex-col items-center justify-between gap-1 transition">
+            <span class="text-[11px] font-bold ${idx <= 1 ? 'text-sky-800' : 'text-stone-700'} whitespace-nowrap">${escapeHtml(dateLabel)}</span>
             <span class="text-xl leading-none my-0.5" title="${escapeHtml(meta.label)}">${meta.icon}</span>
             <span class="text-[10px] font-semibold text-stone-600 whitespace-nowrap">${escapeHtml(meta.label)}</span>
             <div class="text-xs font-extrabold whitespace-nowrap">
@@ -3782,22 +3781,15 @@
               <span class="${rainClass}" title="강수확률">💧${rain}%</span>
               <span class="${windClass}" title="최대풍속">💨${wind}m/s</span>
             </div>
-            ${isHourlyClickable ? '<span class="text-[9px] font-bold text-sky-600 mt-0.5">시간별 ▾</span>' : ''}
+            <span class="text-[9px] font-bold text-sky-600 mt-0.5">시간별 ▾</span>
           </div>
         `;
       }).join('');
 
       grid.querySelectorAll('.daily-weather-card').forEach(card => {
         const idx = Number(card.dataset.dayIdx);
-        if (idx === 0 || idx === 1) {
-          card.addEventListener('click', () => renderHourlyWeather(idx));
-        }
+        card.addEventListener('click', () => renderHourlyWeather(idx));
       });
-
-      const todayBtn = document.getElementById('hourlyTodayBtn');
-      const tomorrowBtn = document.getElementById('hourlyTomorrowBtn');
-      if (todayBtn) todayBtn.onclick = () => renderHourlyWeather(0);
-      if (tomorrowBtn) tomorrowBtn.onclick = () => renderHourlyWeather(1);
 
       renderHourlyWeather(0);
     }
@@ -5082,8 +5074,13 @@
     // App Guide & Auto-Update Notice (Single Source of Truth)
     // ===========================
     const APP_GUIDE_CONFIG = {
-      version: '2026.12.9',
+      version: '2026.12.10',
       whatsNew: [
+        {
+          icon: '🕒',
+          title: '7일 전체 날짜 1시간 단위 날씨 예보 확대',
+          desc: '오늘·내일뿐만 아니라 7일 날씨 카드 중 원하는 날짜(주말 등)를 클릭하면 해당 날짜의 1시간 단위 기온·강수확률·풍속을 바로 볼 수 있습니다.'
+        },
         {
           icon: '🅿️',
           title: '산별 대표 들머리 주차 포인트 & 네이버 주차장 바로가기 추가',
