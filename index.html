@@ -735,6 +735,17 @@
           <p id="modalParkingPointText" class="text-sm text-stone-700 font-medium leading-relaxed"></p>
         </div>
 
+        <!-- 1-Day 2-Mountain Combo Recommendations -->
+        <div id="modalComboCard" class="hidden rounded-xl bg-amber-50/40 border border-amber-200/80 p-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <p class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+              <span>🔥</span>이 산과 1일 2산 추천 (차량 30분 이내)
+            </p>
+            <span class="text-[11px] text-stone-500">클릭하면 해당 산으로 바로 이동</span>
+          </div>
+          <div id="modalComboList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+        </div>
+
         <!-- Best Time Detail -->
         <div class="rounded-xl bg-emerald-50/60 border border-emerald-200/70 p-3.5">
           <p class="text-xs font-bold text-emerald-900 mb-1 flex items-center gap-1.5">
@@ -2890,6 +2901,101 @@
       });
     }
 
+    let statsComboOnlyUnvisited = true;
+
+    function formatMinsToKorean(mins) {
+      const m = Math.max(10, Math.round(mins));
+      const h = Math.floor(m / 60);
+      const r = m % 60;
+      if (h === 0) return `약 ${r}분`;
+      if (r === 0) return `약 ${h}시간`;
+      return `약 ${h}시간 ${r}분`;
+    }
+
+    function computeMountainPairInfo(a, b) {
+      const straightKm = haversineKm(a.lat, a.lng, b.lat, b.lng);
+      const roadKm = Math.max(1, Math.round(straightKm * 1.28));
+      const driveMin = Math.max(8, Math.round(roadKm * 1.55));
+      const climbMin = (Number(a.certMin) || 120) + (Number(b.certMin) || 120);
+      const totalMin = climbMin + driveMin;
+      return { roadKm, driveMin, climbMin, totalMin };
+    }
+
+    function getNearbyCombosForMountain(m, maxCount = 4) {
+      if (!m || !Number.isFinite(Number(m.lat)) || !Number.isFinite(Number(m.lng))) return [];
+      const isJeju = m.region === '제주';
+      const candidates = [];
+      for (const other of ALL_MOUNTAINS) {
+        if (other.id === m.id) continue;
+        if ((other.region === '제주') !== isJeju) continue;
+        if (!Number.isFinite(Number(other.lat)) || !Number.isFinite(Number(other.lng))) continue;
+        const pair = computeMountainPairInfo(m, other);
+        if (pair.roadKm <= 25 && pair.totalMin <= 360) {
+          candidates.push({
+            other,
+            ...pair,
+            otherVisited: Boolean(state.visited[other.id]?.completed)
+          });
+        }
+      }
+      candidates.sort((x, y) => {
+        if (x.otherVisited !== y.otherVisited) return x.otherVisited ? 1 : -1;
+        return x.roadKm - y.roadKm;
+      });
+      return candidates.slice(0, maxCount);
+    }
+
+    function getTopTwoMountainCombos(onlyBothUnvisited = true, maxCount = 12) {
+      const list = ALL_MOUNTAINS.filter(m => Number.isFinite(Number(m.lat)) && Number.isFinite(Number(m.lng)));
+      const rawPairs = [];
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        const aVis = Boolean(state.visited[a.id]?.completed);
+        if (onlyBothUnvisited && aVis) continue;
+        for (let j = i + 1; j < list.length; j++) {
+          const b = list[j];
+          if ((a.region === '제주') !== (b.region === '제주')) continue;
+          const bVis = Boolean(state.visited[b.id]?.completed);
+          if (onlyBothUnvisited && bVis) continue;
+          const pair = computeMountainPairInfo(a, b);
+          if (pair.roadKm <= 22 && pair.totalMin <= 330) {
+            const distA = getDistanceInfo(a);
+            const distB = getDistanceInfo(b);
+            const first = distA.roadKm <= distB.roadKm ? a : b;
+            const second = first.id === a.id ? b : a;
+            const startDist = distA.roadKm <= distB.roadKm ? distA : distB;
+            rawPairs.push({
+              first,
+              second,
+              startDist,
+              ...pair,
+              bothUnvisited: !aVis && !bVis
+            });
+          }
+        }
+      }
+      rawPairs.sort((x, y) => {
+        if (x.startDist.roadKm !== y.startDist.roadKm) return x.startDist.roadKm - y.startDist.roadKm;
+        return x.roadKm - y.roadKm;
+      });
+      const used = new Set();
+      const picked = [];
+      for (const p of rawPairs) {
+        if (used.has(p.first.id) || used.has(p.second.id)) continue;
+        used.add(p.first.id);
+        used.add(p.second.id);
+        picked.push(p);
+        if (picked.length >= maxCount) break;
+      }
+      return picked;
+    }
+
+    function getShortCatBadgeHtml(m) {
+      if (m.category === 'custom') return '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800">그 외</span>';
+      if (m.category === 'bac100plus') return '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-100 text-violet-800">100+</span>';
+      return '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">100대</span>';
+    }
+
     function renderStatsView() {
       const container = document.getElementById('statsView');
       const regionData = BAC_REGIONS.filter(r => r !== '전체').map(r => {
@@ -2956,6 +3062,57 @@
           </div>
         </div>
 
+        <!-- 1-Day 2-Mountain Combo Recommendations -->
+        <div class="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-base font-bold text-stone-900">🔥 1일 2산 꿀조합 추천 (${escapeHtml(state.origin.name)} 기준)</h3>
+              <p class="text-xs text-stone-500 mt-0.5">두 산 간 차량 30분 이내 · 합산 인증 5시간 30분 이내 당일치기 묶음입니다.</p>
+            </div>
+            <div class="inline-flex rounded-lg bg-stone-100 p-0.5 text-xs font-bold">
+              <button type="button" data-combo-filter="unvisited" class="stats-combo-filter-btn px-2.5 py-1 rounded-md transition ${statsComboOnlyUnvisited ? 'bg-white text-emerald-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'}">미완등 2산만</button>
+              <button type="button" data-combo-filter="all" class="stats-combo-filter-btn px-2.5 py-1 rounded-md transition ${!statsComboOnlyUnvisited ? 'bg-white text-emerald-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'}">전체 조합</button>
+            </div>
+          </div>
+          ${(() => {
+            const combos = getTopTwoMountainCombos(statsComboOnlyUnvisited, 12);
+            if (combos.length === 0) {
+              return '<p class="text-xs text-stone-400 py-6 text-center">조건에 맞는 1일 2산 조합이 없습니다. [전체 조합]을 눌러 확인해 보세요!</p>';
+            }
+            return `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${combos.map((c, idx) => `
+              <div class="rounded-xl border border-amber-200/80 bg-amber-50/20 p-3.5 flex flex-col justify-between gap-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-extrabold text-amber-900 bg-amber-100 px-2 py-0.5 rounded-full">추천 #${idx + 1}</span>
+                  <span class="text-[11px] font-semibold text-stone-500">🚗 출발지 → ${escapeHtml(c.startDist.label)}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" data-pick-id="${c.first.id}" class="pick-card flex-1 text-left rounded-lg border border-stone-200 bg-white hover:border-emerald-500 px-2.5 py-2 transition">
+                    <div class="flex items-center justify-between gap-1 mb-0.5">
+                      ${getShortCatBadgeHtml(c.first)}
+                      ${state.visited[c.first.id]?.completed ? '<span class="text-[10px] font-bold text-emerald-700">✓완등</span>' : '<span class="text-[10px] text-stone-400">미완등</span>'}
+                    </div>
+                    <p class="text-xs font-extrabold text-stone-900 truncate">${escapeHtml(c.first.name)}</p>
+                    <p class="text-[10px] text-stone-500 truncate">⚡ ${escapeHtml(c.first.shortDuration)}</p>
+                  </button>
+                  <span class="text-amber-600 font-extrabold text-sm shrink-0">+</span>
+                  <button type="button" data-pick-id="${c.second.id}" class="pick-card flex-1 text-left rounded-lg border border-stone-200 bg-white hover:border-emerald-500 px-2.5 py-2 transition">
+                    <div class="flex items-center justify-between gap-1 mb-0.5">
+                      ${getShortCatBadgeHtml(c.second)}
+                      ${state.visited[c.second.id]?.completed ? '<span class="text-[10px] font-bold text-emerald-700">✓완등</span>' : '<span class="text-[10px] text-stone-400">미완등</span>'}
+                    </div>
+                    <p class="text-xs font-extrabold text-stone-900 truncate">${escapeHtml(c.second.name)}</p>
+                    <p class="text-[10px] text-stone-500 truncate">⚡ ${escapeHtml(c.second.shortDuration)}</p>
+                  </button>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-600 pt-1 border-t border-amber-200/60">
+                  <span>산 간 이동 <strong>약 ${c.roadKm}km</strong> (${c.driveMin}분)</span>
+                  <span class="font-bold text-emerald-800">⏱️ 2산 총 ${formatMinsToKorean(c.totalMin)}</span>
+                </div>
+              </div>
+            `).join('')}</div>`;
+          })()}
+        </div>
+
         <!-- Recent Hiking Timeline by Date -->
         <div class="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm">
           <h3 class="text-base font-bold text-stone-900 mb-1">📅 나의 완등 날짜 타임라인</h3>
@@ -3012,6 +3169,12 @@
       });
       container.querySelectorAll('.pick-card').forEach(card => {
         card.addEventListener('click', () => openDetailModal(Number(card.dataset.pickId)));
+      });
+      container.querySelectorAll('.stats-combo-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          statsComboOnlyUnvisited = btn.dataset.comboFilter === 'unvisited';
+          renderStatsView();
+        });
       });
     }
 
@@ -3204,6 +3367,38 @@
       const tourBusBtn = document.getElementById('modalTourBusBtn');
       if (tourBusBtn) {
         tourBusBtn.href = `https://search.naver.com/search.naver?query=${encodeURIComponent(baseName + ' 안내산악회')}`;
+      }
+      const comboCard = document.getElementById('modalComboCard');
+      const comboList = document.getElementById('modalComboList');
+      if (comboCard && comboList) {
+        const nearbyCombos = getNearbyCombosForMountain(m, 4);
+        if (nearbyCombos.length === 0) {
+          comboCard.classList.add('hidden');
+          comboList.innerHTML = '';
+        } else {
+          comboList.innerHTML = nearbyCombos.map(c => `
+            <button type="button" data-combo-id="${c.other.id}" class="modal-combo-item text-left rounded-lg border border-amber-200/80 bg-white hover:border-emerald-500 p-2.5 transition flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1 min-w-0">
+                  ${getShortCatBadgeHtml(c.other)}
+                  <span class="text-xs font-extrabold text-stone-900 truncate">${escapeHtml(c.other.name)}</span>
+                </div>
+                <span class="text-[10px] font-bold ${c.otherVisited ? 'text-emerald-700' : 'text-amber-700'} shrink-0">${c.otherVisited ? '✓완등' : '미완등'}</span>
+              </div>
+              <div class="text-[11px] text-stone-600 flex items-center justify-between gap-1">
+                <span>🚗 산 간 약 ${c.roadKm}km (${c.driveMin}분)</span>
+                <span class="font-bold text-emerald-800">합산 ${formatMinsToKorean(c.totalMin)}</span>
+              </div>
+            </button>
+          `).join('');
+          comboList.querySelectorAll('.modal-combo-item').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const nextId = Number(btn.dataset.comboId);
+              if (nextId) openDetailModal(nextId);
+            });
+          });
+          comboCard.classList.remove('hidden');
+        }
       }
       loadWikiMountainPhoto(m);
 
@@ -5074,8 +5269,13 @@
     // App Guide & Auto-Update Notice (Single Source of Truth)
     // ===========================
     const APP_GUIDE_CONFIG = {
-      version: '2026.12.10',
+      version: '2026.12.11',
       whatsNew: [
+        {
+          icon: '🔥',
+          title: '1일 2산 꿀조합 추천 (상세 창 + 현황 탭)',
+          desc: '산 상세 창에서 차량 30분 이내 연계 가능한 1일 2산 추천을 바로 확인·이동할 수 있고, [현황] 탭에서는 내 출발지 기준 미완등 1일 2산 꿀조합 TOP 12를 한눈에 모아볼 수 있습니다.'
+        },
         {
           icon: '🕒',
           title: '7일 전체 날짜 1시간 단위 날씨 예보 확대',
