@@ -3732,29 +3732,108 @@
       return result;
     }
 
+    let editingNoteId = null;
+    let currentRenderedNotes = [];
+
     function renderMountainNotesHtml(notes) {
+      currentRenderedNotes = Array.isArray(notes) ? notes : [];
       const listEl = document.getElementById('mountainPublicNotesList');
       const badge = document.getElementById('noteCountBadge');
-      badge.textContent = `${notes.length}개`;
-      if (notes.length === 0) {
+      badge.textContent = `${currentRenderedNotes.length}개`;
+      if (currentRenderedNotes.length === 0) {
         listEl.innerHTML = '<div class="py-3 text-center text-xs text-stone-400">아직 등록된 공개 팁이 없습니다. 첫 번째 산행 팁을 남겨보세요!</div>';
         return;
       }
-      listEl.innerHTML = notes.map(n => `
-        <div class="rounded-xl bg-stone-50 border border-stone-200/80 px-3 py-2.5">
+      listEl.innerHTML = currentRenderedNotes.map(n => {
+        const isEditing = editingNoteId === n.noteId;
+        const safeId = escapeHtml(n.noteId);
+        return `
+        <div class="rounded-xl bg-stone-50 border ${isEditing ? 'border-emerald-500 ring-1 ring-emerald-500/30' : 'border-stone-200/80'} px-3 py-2.5">
           <div class="flex items-center justify-between gap-2 mb-1">
             <div class="flex items-center gap-1.5 text-xs font-bold text-stone-800">
               <span>${escapeHtml(n.authorName)}</span>
               <span class="text-[10px] font-normal text-stone-400">${escapeHtml(n.createdAt)}</span>
             </div>
-            ${n.isOwner ? `<button type="button" onclick="deletePublicNote('${n.noteId}')" class="text-[11px] font-bold text-rose-600 hover:underline">삭제</button>` : ''}
+            ${n.isOwner && !isEditing ? `
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="startEditPublicNote('${safeId}')" class="text-[11px] font-bold text-emerald-700 hover:underline">수정</button>
+                <button type="button" onclick="deletePublicNote('${safeId}')" class="text-[11px] font-bold text-rose-600 hover:underline">삭제</button>
+              </div>
+            ` : ''}
           </div>
-          <p class="text-xs sm:text-sm text-stone-700 leading-relaxed break-words">${formatNoteContentWithLinks(n.content)}</p>
+          ${isEditing ? `
+            <div class="space-y-2 mt-1.5">
+              <input id="editNoteInput_${safeId}" type="text" maxlength="200" value="${escapeHtml(n.content)}" class="w-full px-2.5 py-1.5 rounded-lg border border-emerald-400 bg-white text-xs sm:text-sm outline-none focus:border-emerald-600" />
+              <div class="flex items-center justify-end gap-1.5">
+                <button type="button" onclick="cancelEditPublicNote()" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white text-[11px] font-bold text-stone-600 hover:bg-stone-100 transition">취소</button>
+                <button type="button" id="saveNoteBtn_${safeId}" onclick="saveEditPublicNote('${safeId}')" class="px-3 py-1 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-[11px] font-bold transition">저장</button>
+              </div>
+            </div>
+          ` : `
+            <p class="text-xs sm:text-sm text-stone-700 leading-relaxed break-words">${formatNoteContentWithLinks(n.content)}</p>
+          `}
         </div>
-      `).join('');
+      `;
+      }).join('');
+
+      if (editingNoteId) {
+        const inputEl = document.getElementById(`editNoteInput_${editingNoteId}`);
+        if (inputEl) {
+          inputEl.focus();
+          inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+          inputEl.onkeydown = (e) => {
+            if (e.key === 'Enter') saveEditPublicNote(editingNoteId);
+            if (e.key === 'Escape') cancelEditPublicNote();
+          };
+        }
+      }
+    }
+
+    function startEditPublicNote(noteId) {
+      editingNoteId = noteId;
+      renderMountainNotesHtml(currentRenderedNotes);
+    }
+
+    function cancelEditPublicNote() {
+      editingNoteId = null;
+      renderMountainNotesHtml(currentRenderedNotes);
+    }
+
+    async function saveEditPublicNote(noteId) {
+      if (!state.currentUser) return;
+      const inputEl = document.getElementById(`editNoteInput_${noteId}`);
+      const saveBtn = document.getElementById(`saveNoteBtn_${noteId}`);
+      const content = (inputEl?.value || '').trim();
+      if (!content) {
+        showToast('수정할 내용을 입력해 주세요.');
+        return;
+      }
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = '저장 중...';
+      }
+      try {
+        const res = await cloudPostPhotoAction({
+          action: 'updateNote',
+          noteId,
+          email: state.currentUser.email,
+          content
+        });
+        if (!res.ok) throw new Error(res.error || '수정 실패');
+        editingNoteId = null;
+        showToast('공개 팁이 수정되었습니다.');
+        loadMountainPublicNotes(state.selectedMountainId, true);
+      } catch (err) {
+        showToast(err.message || '공개 팁 수정에 실패했습니다.');
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = '저장';
+        }
+      }
     }
 
     async function loadMountainPublicNotes(mountainId, forceRefresh = false) {
+      editingNoteId = null;
       const listEl = document.getElementById('mountainPublicNotesList');
       const badge = document.getElementById('noteCountBadge');
       if (!listEl || !badge) return;
@@ -5269,8 +5348,13 @@
     // App Guide & Auto-Update Notice (Single Source of Truth)
     // ===========================
     const APP_GUIDE_CONFIG = {
-      version: '2026.12.11',
+      version: '2026.12.12',
       whatsNew: [
+        {
+          icon: '💬',
+          title: '모두의 산행 한줄팁 수정 기능 추가',
+          desc: '내가 작성한 공개 한줄팁에 [수정] 버튼이 추가되어 삭제 후 다시 쓸 필요 없이 바로 내용을 고칠 수 있습니다.'
+        },
         {
           icon: '🔥',
           title: '1일 2산 꿀조합 추천 (상세 창 + 현황 탭)',
